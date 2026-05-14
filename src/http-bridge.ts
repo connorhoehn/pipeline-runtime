@@ -79,7 +79,7 @@
 //   4xx / 5xx → { error: { code?, message } }
 // On non-200, the bridge throws BridgeRpcError carrying status + body.
 
-import { signEnvelope } from '@connorhoehn/service-runtime';
+import { signEnvelope, SERVICE_AUTH_HEADER } from '@connorhoehn/service-runtime';
 import type {
   PipelineBridge,
   PipelineBridgeMetrics,
@@ -356,7 +356,7 @@ export class HTTPPipelineBridge implements PipelineBridge {
       'Content-Type': 'application/json',
     };
     if (this.signOpts) {
-      headers['X-Service-Auth'] = signEnvelope(body, this.signOpts);
+      headers[SERVICE_AUTH_HEADER] = signEnvelope(body, this.signOpts);
     }
 
     const startedAtMs = Date.now();

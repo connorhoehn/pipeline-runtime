@@ -28,7 +28,7 @@
 
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import type { PipelineBridge } from './bridge-types';
-import { verifyEnvelope } from '@connorhoehn/service-runtime';
+import { verifyEnvelope, SERVICE_AUTH_HEADER } from '@connorhoehn/service-runtime';
 import type { Logger } from 'pino';
 
 /**
@@ -370,9 +370,9 @@ function authMiddleware(
   log?: Logger,
 ): (req: Request, res: Response, next: NextFunction) => void {
   return (req, res, next) => {
-    const header = req.get('x-service-auth');
+    const header = req.get(SERVICE_AUTH_HEADER);
     if (!header) {
-      res.status(401).json({ error: { message: 'missing X-Service-Auth header' } });
+      res.status(401).json({ error: { message: `missing ${SERVICE_AUTH_HEADER} header` } });
       return;
     }
     const canonicalBody = JSON.stringify({ args: parseArgs(req) });
