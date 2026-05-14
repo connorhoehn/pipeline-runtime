@@ -1,0 +1,35 @@
+{
+  "name": "@connorhoehn/pipeline-runtime",
+  "version": "0.1.0",
+  "description": "Shared pipeline bridge wire — PipelineBridge interface, HTTPPipelineBridge client, worker-router server, and wire-bridge env-var selection. Consumed by platform-api (M4 owner-side) and pipeline-worker (M4 extracted-runtime side).",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist/**/*",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "test": "jest",
+    "typecheck": "tsc --noEmit",
+    "prepare": "npm run build"
+  },
+  "peerDependencies": {
+    "@connorhoehn/service-runtime": "*",
+    "distributed-core": "*",
+    "express": "^4.0.0",
+    "pino": "^9.0.0"
+  },
+  "devDependencies": {
+    "@connorhoehn/service-runtime": "file:../service-runtime",
+    "@types/express": "^4.17.21",
+    "@types/jest": "^29.5.14",
+    "@types/node": "^22.5.0",
+    "distributed-core": "github:connorhoehn/distributed-core#v0.18.2",
+    "express": "^4.21.0",
+    "jest": "^29.7.0",
+    "pino": "^9.0.0",
+    "ts-jest": "^29.1.0",
+    "typescript": "^5.0.0"
+  }
+}
