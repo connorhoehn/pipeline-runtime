@@ -60,6 +60,66 @@ Env vars (read from `process.env` unless `env:` is provided):
 | platform-api | HTTPPipelineBridge (client when remote-mode) | migrating |
 | pipeline-worker | createWorkerRouter (server) | wiring |
 
+## Observability hooks
+
+Both `HTTPPipelineBridge` and `createWorkerRouter` accept optional
+`onRequestStart` / `onRequestEnd` callbacks. Consumers can wire these
+to OpenTelemetry, prom-client, or any other observability stack without
+this package taking a hard dep on instrumentation.
+
+Client side (`HTTPPipelineBridge`):
+
+```ts
+const bridge = new HTTPPipelineBridge({
+  workerBaseUrl,
+  onRequestStart: ({ method, attempt }) => meter.startSpan(`${method}#${attempt}`),
+  onRequestEnd: ({ method, attempt, durationMs, status, error, willRetry }) => {
+    meter.endSpan({ method, attempt, durationMs, status, error });
+  },
+});
+```
+
+Server side (`createWorkerRouter`):
+
+```ts
+const router = createWorkerRouter(bridge, {
+  onRequestStart: ({ method, kind }) => log.debug({ method, kind }, 'rpc.start'),
+  onRequestEnd: ({ method, status, durationMs, error }) => {
+    metrics.observe({ method, status, durationMs });
+    if (error) log.error({ method, error }, 'rpc.failed');
+  },
+});
+```
+
+Hook errors are swallowed via `process.emitWarning` — observability
+MUST NOT corrupt the wire path.
+
+## Retry policy
+
+`HTTPPipelineBridge` accepts an optional
+`retry: { attempts, backoffMs?, shouldRetry? }`. Disabled by default.
+When enabled, the bridge retries on network / timeout (status 0) and on
+502/503/504 with exponential backoff. 4xx is never retried — those are
+caller errors.
+
 ## Versioning
 
 Pre-1.0. Consumers pin specifically (no `^` ranges) until 1.0.
+
+### v1.0 stable surface (locked, additive changes only)
+
+- `PipelineBridge`, `PipelineBridgeMetrics` (types)
+- `HTTPPipelineBridge`, `HTTPPipelineBridgeOptions`, `BridgeRpcError`
+- `BridgeRetryOptions`, `BridgeRequestStartEvent`, `BridgeRequestEndEvent`
+- `createWorkerRouter`, `WorkerRouterOptions`
+- `WorkerRequestStartEvent`, `WorkerRequestEndEvent`
+- `wirePipelineBridge`, `WirePipelineBridgeOptions`,
+  `WirePipelineBridgeResult`, `InProcessBootstrap`
+
+### Internal (subject to change without a major bump)
+
+- Local mirror of `BusEvent`, `PipelineRunSnapshot`, `JsonPatchOperation`,
+  `ContextPatch`, `PatchResult`, `PendingApprovalRow` — will switch to
+  direct re-export from distributed-core once the pin advances.
+- `setPipelineBridge` / `getPipelineBridge` — process-local singleton
+  accessor for legacy bootstrap shapes; slated for removal in v2.

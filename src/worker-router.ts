@@ -31,6 +31,40 @@ import type { PipelineBridge } from './bridge-types';
 import { verifyEnvelope } from '@connorhoehn/service-runtime';
 import type { Logger } from 'pino';
 
+/**
+ * Observability event emitted by {@link createWorkerRouter} at the start
+ * of every inbound RPC dispatch. Fires AFTER auth verification — failed
+ * 401s do not invoke this hook (use `onAuthFailure` for that surface, or
+ * standard Express middleware below the router).
+ *
+ * @stable — part of the v1.0 public surface.
+ */
+export interface WorkerRequestStartEvent {
+  method: string;
+  /**
+   * `'rpc'` for top-level method dispatch (trigger, getRun, ...);
+   * `'inspector'` for inspector.* verbs.
+   */
+  kind: 'rpc' | 'inspector';
+  startedAtMs: number;
+}
+
+/**
+ * Observability event emitted at the end of every inbound RPC dispatch.
+ * Fires regardless of outcome (success, 5xx from bridge throw, 501
+ * unimplemented). The HTTP status reflects what the router wrote to the
+ * client.
+ *
+ * @stable — part of the v1.0 public surface.
+ */
+export interface WorkerRequestEndEvent {
+  method: string;
+  kind: 'rpc' | 'inspector';
+  durationMs: number;
+  status: number;
+  error?: Error;
+}
+
 export interface WorkerRouterOptions {
   /**
    * Optional HMAC verification. When set, every request must carry a valid
@@ -44,6 +78,20 @@ export interface WorkerRouterOptions {
     toleranceSec?: number;
   };
   log?: Logger;
+  /**
+   * Observability hook fired at the start of every dispatched RPC (after
+   * auth passes). Errors thrown by the callback are swallowed via
+   * `process.emitWarning` so observability cannot corrupt the response.
+   *
+   * @stable — additive opt-in.
+   */
+  onRequestStart?: (event: WorkerRequestStartEvent) => void;
+  /**
+   * Observability hook fired at the end of every dispatched RPC.
+   *
+   * @stable — additive opt-in.
+   */
+  onRequestEnd?: (event: WorkerRequestEndEvent) => void;
 }
 
 interface RpcRequestBody {
@@ -177,6 +225,8 @@ export function createWorkerRouter(
 ): Router {
   const router = Router();
   const log = opts.log;
+  const onStart = opts.onRequestStart;
+  const onEnd = opts.onRequestEnd;
 
   if (opts.verifyOpts) {
     router.use(authMiddleware(opts.verifyOpts, log));
@@ -185,30 +235,41 @@ export function createWorkerRouter(
   // Easy methods
   for (const [methodName, entry] of Object.entries(DISPATCH)) {
     router.post(`/${methodName}`, async (req: Request, res: Response) => {
+      const startedAtMs = Date.now();
       if (typeof bridge[entry.method] !== 'function') {
-        res.status(501).json({
+        const status = 501;
+        res.status(status).json({
           error: { message: `bridge does not implement ${methodName}` },
         });
+        emitWorkerEnd(onEnd, methodName, 'rpc', startedAtMs, status, undefined);
         return;
       }
+      safeInvokeWorker(onStart, { method: methodName, kind: 'rpc', startedAtMs });
       const args = parseArgs(req);
       try {
         const result = await entry.call(bridge, args);
         res.json({ result });
+        emitWorkerEnd(onEnd, methodName, 'rpc', startedAtMs, 200, undefined);
       } catch (err) {
+        const status = 500;
         const message = err instanceof Error ? err.message : String(err);
-        res.status(500).json({ error: { message } });
+        res.status(status).json({ error: { message } });
+        emitWorkerEnd(onEnd, methodName, 'rpc', startedAtMs, status, err);
       }
     });
   }
 
   // Inspector sub-routes — bridge.getInspector() optional; absent → 501
   for (const verb of INSPECTOR_VERBS) {
-    router.post(`/inspector.${verb}`, async (req: Request, res: Response) => {
+    const methodName = `inspector.${verb}`;
+    router.post(`/${methodName}`, async (req: Request, res: Response) => {
+      const startedAtMs = Date.now();
       if (typeof bridge.getInspector !== 'function') {
-        res.status(501).json({
+        const status = 501;
+        res.status(status).json({
           error: { message: `bridge does not implement getInspector` },
         });
+        emitWorkerEnd(onEnd, methodName, 'inspector', startedAtMs, status, undefined);
         return;
       }
       const inspector = bridge.getInspector() as unknown as Record<
@@ -217,23 +278,80 @@ export function createWorkerRouter(
       >;
       const fn = inspector?.[verb];
       if (typeof fn !== 'function') {
-        res.status(501).json({
+        const status = 501;
+        res.status(status).json({
           error: { message: `inspector does not implement ${verb}` },
         });
+        emitWorkerEnd(onEnd, methodName, 'inspector', startedAtMs, status, undefined);
         return;
       }
+      safeInvokeWorker(onStart, { method: methodName, kind: 'inspector', startedAtMs });
       const args = parseArgs(req);
       try {
         const result = await fn(args[0]);
         res.json({ result });
+        emitWorkerEnd(onEnd, methodName, 'inspector', startedAtMs, 200, undefined);
       } catch (err) {
+        const status = 500;
         const message = err instanceof Error ? err.message : String(err);
-        res.status(500).json({ error: { message } });
+        res.status(status).json({ error: { message } });
+        emitWorkerEnd(onEnd, methodName, 'inspector', startedAtMs, status, err);
       }
     });
   }
 
   return router;
+}
+
+function safeInvokeWorker(
+  cb: ((event: WorkerRequestStartEvent) => void) | undefined,
+  event: WorkerRequestStartEvent,
+): void {
+  if (!cb) return;
+  try {
+    cb(event);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    try {
+      process.emitWarning(
+        `worker-router onRequestStart hook threw: ${msg}`,
+        'PipelineRuntimeObservabilityWarning',
+      );
+    } catch {
+      /* unrecoverable */
+    }
+  }
+}
+
+function emitWorkerEnd(
+  cb: ((event: WorkerRequestEndEvent) => void) | undefined,
+  method: string,
+  kind: 'rpc' | 'inspector',
+  startedAtMs: number,
+  status: number,
+  err: unknown,
+): void {
+  if (!cb) return;
+  const event: WorkerRequestEndEvent = {
+    method,
+    kind,
+    durationMs: Date.now() - startedAtMs,
+    status,
+    error: err instanceof Error ? err : undefined,
+  };
+  try {
+    cb(event);
+  } catch (cbErr) {
+    const msg = cbErr instanceof Error ? cbErr.message : String(cbErr);
+    try {
+      process.emitWarning(
+        `worker-router onRequestEnd hook threw: ${msg}`,
+        'PipelineRuntimeObservabilityWarning',
+      );
+    } catch {
+      /* unrecoverable */
+    }
+  }
 }
 
 function parseArgs(req: Request): unknown[] {

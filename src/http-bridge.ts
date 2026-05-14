@@ -122,6 +122,62 @@ export class BridgeRpcError extends Error {
   }
 }
 
+/**
+ * Observability event emitted at the start of every outbound RPC.
+ *
+ * The `attempt` field is 1-indexed; when `retry` is configured, retries
+ * emit additional `onRequestStart` calls with `attempt > 1`. Consumers
+ * can use `(method, attempt)` as a span/metric key.
+ *
+ * @stable — part of the v1.0 public surface.
+ */
+export interface BridgeRequestStartEvent {
+  method: string;
+  attempt: number;
+  startedAtMs: number;
+}
+
+/**
+ * Observability event emitted at the end of every outbound RPC, whether
+ * the call succeeded, failed, or was the final retry. When `error` is
+ * set, the call did NOT succeed on this attempt; if `willRetry` is true,
+ * another `onRequestStart` will fire shortly. The final attempt always
+ * fires `onRequestEnd` with `willRetry: false`.
+ *
+ * @stable — part of the v1.0 public surface.
+ */
+export interface BridgeRequestEndEvent {
+  method: string;
+  attempt: number;
+  durationMs: number;
+  /** HTTP status when known (200, 404, 500). 0 for network/timeout. Undefined when no response was attempted. */
+  status?: number;
+  error?: BridgeRpcError;
+  /** True when the bridge will issue another attempt for this logical call. */
+  willRetry: boolean;
+}
+
+/**
+ * Optional retry policy for {@link HTTPPipelineBridge}. Disabled by
+ * default. When enabled, the bridge retries on network/timeout errors
+ * and on 502/503/504 responses. 4xx (including 401/404/422) is never
+ * retried — those are caller errors.
+ *
+ * @stable — part of the v1.0 public surface (additive, opt-in).
+ */
+export interface BridgeRetryOptions {
+  /** Total attempts including the first call. Must be >= 1. Default 1 (no retry). */
+  attempts: number;
+  /** Base backoff in milliseconds; doubled on each attempt. Default 50ms. */
+  backoffMs?: number;
+  /**
+   * Override the default retry predicate. Receives the error and returns
+   * true to retry, false to give up immediately. Defaults to retrying on
+   * network/timeout (status 0) and 5xx where status ∈ {502, 503, 504}.
+   */
+  shouldRetry?: (err: BridgeRpcError) => boolean;
+}
+
 export interface HTTPPipelineBridgeOptions {
   /** Base URL of the remote pipeline-worker, e.g. `http://pipeline-worker:8088`. */
   workerBaseUrl: string;
@@ -138,6 +194,68 @@ export interface HTTPPipelineBridgeOptions {
     secret: string;
     serviceId: string;
   };
+  /**
+   * Optional retry policy. When omitted, the bridge issues a single
+   * attempt and surfaces errors immediately.
+   *
+   * @stable — additive opt-in.
+   */
+  retry?: BridgeRetryOptions;
+  /**
+   * Observability hook fired when an outbound RPC begins. Errors thrown
+   * by the callback are swallowed and logged via `process.emitWarning`
+   * — observability MUST NOT break the wire path. Consumers can wire
+   * this to OpenTelemetry / prom-client / structured logging.
+   *
+   * @stable — additive opt-in.
+   */
+  onRequestStart?: (event: BridgeRequestStartEvent) => void;
+  /**
+   * Observability hook fired when an outbound RPC ends (success or
+   * failure). Errors thrown by the callback are swallowed and reported
+   * via `process.emitWarning`.
+   *
+   * @stable — additive opt-in.
+   */
+  onRequestEnd?: (event: BridgeRequestEndEvent) => void;
+}
+
+/** Default backoff (ms) for {@link BridgeRetryOptions} when caller omits it. */
+const DEFAULT_BACKOFF_MS = 50;
+
+/** Default retry predicate — see {@link BridgeRetryOptions.shouldRetry}. */
+function defaultShouldRetry(err: BridgeRpcError): boolean {
+  // Network / timeout — status 0 — always retryable.
+  if (err.status === 0) return true;
+  // Server errors that indicate transient overload / restart.
+  return err.status === 502 || err.status === 503 || err.status === 504;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function safeInvoke<E>(
+  cb: ((event: E) => void) | undefined,
+  event: E,
+  hookName: string,
+): void {
+  if (!cb) return;
+  try {
+    cb(event);
+  } catch (err) {
+    // Observability callbacks MUST NOT impact the wire path. Surface via
+    // process.emitWarning so the caller sees it without us throwing.
+    const msg = err instanceof Error ? err.message : String(err);
+    try {
+      process.emitWarning(
+        `HTTPPipelineBridge ${hookName} hook threw: ${msg}`,
+        'PipelineRuntimeObservabilityWarning',
+      );
+    } catch {
+      // emitWarning itself failing is unrecoverable; do nothing.
+    }
+  }
 }
 
 /**
@@ -153,6 +271,11 @@ export class HTTPPipelineBridge implements PipelineBridge {
   private readonly fetchImpl: typeof fetch;
   private readonly timeoutMs: number;
   private readonly signOpts: HTTPPipelineBridgeOptions['signOpts'];
+  private readonly retryAttempts: number;
+  private readonly retryBackoffMs: number;
+  private readonly shouldRetry: (err: BridgeRpcError) => boolean;
+  private readonly onRequestStart?: (e: BridgeRequestStartEvent) => void;
+  private readonly onRequestEnd?: (e: BridgeRequestEndEvent) => void;
   // Inspector / DLQ proxies are stateful handles; we cache so callers that
   // hold a reference observe the same object. Lazily constructed.
   private inspectorProxy: QueueInspector<PipelineRunSnapshot> | null = null;
@@ -171,6 +294,17 @@ export class HTTPPipelineBridge implements PipelineBridge {
     }
     this.timeoutMs = opts.timeoutMs ?? 5000;
     this.signOpts = opts.signOpts;
+
+    const retry = opts.retry;
+    if (retry && (!Number.isInteger(retry.attempts) || retry.attempts < 1)) {
+      throw new Error('HTTPPipelineBridge: retry.attempts must be a positive integer');
+    }
+    this.retryAttempts = retry?.attempts ?? 1;
+    this.retryBackoffMs = retry?.backoffMs ?? DEFAULT_BACKOFF_MS;
+    this.shouldRetry = retry?.shouldRetry ?? defaultShouldRetry;
+
+    this.onRequestStart = opts.onRequestStart;
+    this.onRequestEnd = opts.onRequestEnd;
   }
 
   // -------------------------------------------------------------------
@@ -180,12 +314,42 @@ export class HTTPPipelineBridge implements PipelineBridge {
   /**
    * POSTs `{ args }` to `/internal/pipeline/<methodName>` and returns the
    * `result` field of the worker's JSON response. Non-2xx, network errors,
-   * and timeouts are all surfaced as `BridgeRpcError`.
+   * and timeouts are all surfaced as `BridgeRpcError`. When `retry` is
+   * configured, transient failures (network / timeout / 502/503/504) are
+   * retried up to `retry.attempts` times with exponential backoff.
    *
    * Generic over R only — we don't validate at runtime per the spike spec;
    * caller-cast is acceptable for proof-of-interface work.
    */
   private async rpc<R>(method: string, args: unknown[]): Promise<R> {
+    let lastError: BridgeRpcError | null = null;
+    for (let attempt = 1; attempt <= this.retryAttempts; attempt++) {
+      try {
+        return await this.rpcOnce<R>(method, args, attempt);
+      } catch (err) {
+        if (!(err instanceof BridgeRpcError)) throw err;
+        lastError = err;
+        const exhausted = attempt >= this.retryAttempts;
+        if (exhausted || !this.shouldRetry(err)) {
+          throw err;
+        }
+        // Exponential backoff: backoff * 2^(attempt-1). Capped indirectly
+        // by attempts count.
+        const delay = this.retryBackoffMs * Math.pow(2, attempt - 1);
+        await sleep(delay);
+      }
+    }
+    // Unreachable — the loop either returns or throws — but TS needs it.
+    /* istanbul ignore next */
+    throw lastError ?? new BridgeRpcError(method, 0, 'unreachable retry loop');
+  }
+
+  /**
+   * Single-attempt RPC. Emits onRequestStart/onRequestEnd at the wire
+   * boundary; never throws synchronously past the hook layer (errors
+   * always become BridgeRpcError).
+   */
+  private async rpcOnce<R>(method: string, args: unknown[], attempt: number): Promise<R> {
     const url = `${this.workerBaseUrl}/internal/pipeline/${method}`;
     const body = JSON.stringify({ args });
     const headers: Record<string, string> = {
@@ -194,6 +358,9 @@ export class HTTPPipelineBridge implements PipelineBridge {
     if (this.signOpts) {
       headers['X-Service-Auth'] = signEnvelope(body, this.signOpts);
     }
+
+    const startedAtMs = Date.now();
+    safeInvoke(this.onRequestStart, { method, attempt, startedAtMs }, 'onRequestStart');
 
     let response: Response;
     try {
@@ -210,7 +377,9 @@ export class HTTPPipelineBridge implements PipelineBridge {
       const cause = err as Error;
       const name = cause?.name ?? 'Error';
       const msg = cause?.message ?? String(err);
-      throw new BridgeRpcError(method, 0, `${name}: ${msg}`, { cause });
+      const wrapped = new BridgeRpcError(method, 0, `${name}: ${msg}`, { cause });
+      this.emitEnd(method, attempt, startedAtMs, 0, wrapped);
+      throw wrapped;
     }
 
     if (!response.ok) {
@@ -224,21 +393,50 @@ export class HTTPPipelineBridge implements PipelineBridge {
         parsed && typeof parsed === 'object' && 'error' in parsed
           ? (((parsed as { error?: { message?: string } }).error?.message) ?? response.statusText)
           : response.statusText;
-      throw new BridgeRpcError(method, response.status, msg, { body: parsed });
+      const wrapped = new BridgeRpcError(method, response.status, msg, { body: parsed });
+      this.emitEnd(method, attempt, startedAtMs, response.status, wrapped);
+      throw wrapped;
     }
 
     let parsed: unknown;
     try {
       parsed = await response.json();
     } catch (err) {
-      throw new BridgeRpcError(method, response.status, 'invalid JSON in response', {
+      const wrapped = new BridgeRpcError(method, response.status, 'invalid JSON in response', {
         cause: err,
       });
+      this.emitEnd(method, attempt, startedAtMs, response.status, wrapped);
+      throw wrapped;
     }
+    this.emitEnd(method, attempt, startedAtMs, response.status, undefined);
     // The wire format wraps the return value in `{ result }`. `undefined`
     // returns (void methods) round-trip as missing-key, which `as R` casts
     // to `undefined` — fine for the spike.
     return (parsed as { result?: R }).result as R;
+  }
+
+  private emitEnd(
+    method: string,
+    attempt: number,
+    startedAtMs: number,
+    status: number | undefined,
+    error: BridgeRpcError | undefined,
+  ): void {
+    if (!this.onRequestEnd) return;
+    const exhausted = attempt >= this.retryAttempts;
+    const willRetry = !!error && !exhausted && this.shouldRetry(error);
+    safeInvoke(
+      this.onRequestEnd,
+      {
+        method,
+        attempt,
+        durationMs: Date.now() - startedAtMs,
+        status,
+        error,
+        willRetry,
+      },
+      'onRequestEnd',
+    );
   }
 
   // -------------------------------------------------------------------
