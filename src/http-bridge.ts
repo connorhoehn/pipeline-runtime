@@ -91,10 +91,12 @@ import type {
 } from './bridge-types';
 import type {
   ApplicationModuleDashboardData,
-  QueueInspector,
-  DeadLetterQueue,
   BusEvent as DCBusEvent,
 } from 'distributed-core';
+import type {
+  QueueInspector,
+  DeadLetterQueue,
+} from 'distributed-core/messaging-queue';
 
 /**
  * Error thrown when a remote pipeline-worker call fails (non-2xx response,
