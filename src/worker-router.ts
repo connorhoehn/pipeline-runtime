@@ -47,6 +47,8 @@ export interface WorkerRequestStartEvent {
    */
   kind: 'rpc' | 'inspector';
   startedAtMs: number;
+  /** Value of the inbound `X-Request-Id` header, when present. */
+  requestId?: string;
 }
 
 /**
@@ -63,6 +65,8 @@ export interface WorkerRequestEndEvent {
   durationMs: number;
   status: number;
   error?: Error;
+  /** Value of the inbound `X-Request-Id` header, when present. */
+  requestId?: string;
 }
 
 export interface WorkerRouterOptions {
@@ -236,25 +240,27 @@ export function createWorkerRouter(
   for (const [methodName, entry] of Object.entries(DISPATCH)) {
     router.post(`/${methodName}`, async (req: Request, res: Response) => {
       const startedAtMs = Date.now();
+      const requestId = req.get('X-Request-Id') || undefined;
+      if (requestId) res.setHeader('X-Request-Id', requestId);
       if (typeof bridge[entry.method] !== 'function') {
         const status = 501;
         res.status(status).json({
           error: { message: `bridge does not implement ${methodName}` },
         });
-        emitWorkerEnd(onEnd, methodName, 'rpc', startedAtMs, status, undefined);
+        emitWorkerEnd(onEnd, methodName, 'rpc', startedAtMs, status, undefined, requestId);
         return;
       }
-      safeInvokeWorker(onStart, { method: methodName, kind: 'rpc', startedAtMs });
+      safeInvokeWorker(onStart, { method: methodName, kind: 'rpc', startedAtMs, requestId });
       const args = parseArgs(req);
       try {
         const result = await entry.call(bridge, args);
         res.json({ result });
-        emitWorkerEnd(onEnd, methodName, 'rpc', startedAtMs, 200, undefined);
+        emitWorkerEnd(onEnd, methodName, 'rpc', startedAtMs, 200, undefined, requestId);
       } catch (err) {
         const status = 500;
         const message = err instanceof Error ? err.message : String(err);
         res.status(status).json({ error: { message } });
-        emitWorkerEnd(onEnd, methodName, 'rpc', startedAtMs, status, err);
+        emitWorkerEnd(onEnd, methodName, 'rpc', startedAtMs, status, err, requestId);
       }
     });
   }
@@ -264,12 +270,14 @@ export function createWorkerRouter(
     const methodName = `inspector.${verb}`;
     router.post(`/${methodName}`, async (req: Request, res: Response) => {
       const startedAtMs = Date.now();
+      const requestId = req.get('X-Request-Id') || undefined;
+      if (requestId) res.setHeader('X-Request-Id', requestId);
       if (typeof bridge.getInspector !== 'function') {
         const status = 501;
         res.status(status).json({
           error: { message: `bridge does not implement getInspector` },
         });
-        emitWorkerEnd(onEnd, methodName, 'inspector', startedAtMs, status, undefined);
+        emitWorkerEnd(onEnd, methodName, 'inspector', startedAtMs, status, undefined, requestId);
         return;
       }
       const inspector = bridge.getInspector() as unknown as Record<
@@ -282,20 +290,20 @@ export function createWorkerRouter(
         res.status(status).json({
           error: { message: `inspector does not implement ${verb}` },
         });
-        emitWorkerEnd(onEnd, methodName, 'inspector', startedAtMs, status, undefined);
+        emitWorkerEnd(onEnd, methodName, 'inspector', startedAtMs, status, undefined, requestId);
         return;
       }
-      safeInvokeWorker(onStart, { method: methodName, kind: 'inspector', startedAtMs });
+      safeInvokeWorker(onStart, { method: methodName, kind: 'inspector', startedAtMs, requestId });
       const args = parseArgs(req);
       try {
         const result = await fn(args[0]);
         res.json({ result });
-        emitWorkerEnd(onEnd, methodName, 'inspector', startedAtMs, 200, undefined);
+        emitWorkerEnd(onEnd, methodName, 'inspector', startedAtMs, 200, undefined, requestId);
       } catch (err) {
         const status = 500;
         const message = err instanceof Error ? err.message : String(err);
         res.status(status).json({ error: { message } });
-        emitWorkerEnd(onEnd, methodName, 'inspector', startedAtMs, status, err);
+        emitWorkerEnd(onEnd, methodName, 'inspector', startedAtMs, status, err, requestId);
       }
     });
   }
@@ -330,6 +338,7 @@ function emitWorkerEnd(
   startedAtMs: number,
   status: number,
   err: unknown,
+  requestId?: string,
 ): void {
   if (!cb) return;
   const event: WorkerRequestEndEvent = {
@@ -338,6 +347,7 @@ function emitWorkerEnd(
     durationMs: Date.now() - startedAtMs,
     status,
     error: err instanceof Error ? err : undefined,
+    ...(requestId !== undefined ? { requestId } : {}),
   };
   try {
     cb(event);

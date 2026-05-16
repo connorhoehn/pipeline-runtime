@@ -393,3 +393,97 @@ describe('worker-router auth middleware', () => {
     expect(res.status).toBe(401);
   });
 });
+
+// ─── Layer 4: X-Request-Id propagation ──────────────────────────────
+
+describe('worker-router X-Request-Id propagation', () => {
+  it('echoes X-Request-Id response header when the request carries one', async () => {
+    const bridge = makeFakeBridge();
+    bridge.setReturn('trigger', { runId: 'r-rid' });
+    const { url, close } = await listenOn(makeApp(bridge));
+    try {
+      const res = await fetch(`${url}/internal/pipeline/trigger`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Request-Id': 'req-abc-123' },
+        body: JSON.stringify({ args: [{ pipelineId: 'p1', triggeredBy: { userId: 'u1' } }] }),
+      });
+      expect(res.headers.get('x-request-id')).toBe('req-abc-123');
+    } finally {
+      await close();
+    }
+  });
+
+  it('does not set X-Request-Id response header when the request omits it', async () => {
+    const bridge = makeFakeBridge();
+    bridge.setReturn('trigger', { runId: 'r-no-rid' });
+    const { url, close } = await listenOn(makeApp(bridge));
+    try {
+      const res = await fetch(`${url}/internal/pipeline/trigger`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ args: [{ pipelineId: 'p1', triggeredBy: { userId: 'u1' } }] }),
+      });
+      expect(res.headers.get('x-request-id')).toBeNull();
+    } finally {
+      await close();
+    }
+  });
+
+  it('includes requestId in onRequestStart and onRequestEnd hook events', async () => {
+    const bridge = makeFakeBridge();
+    bridge.setReturn('getRun', { runId: 'r-1' });
+    const startEvents: import('../src/worker-router').WorkerRequestStartEvent[] = [];
+    const endEvents: import('../src/worker-router').WorkerRequestEndEvent[] = [];
+    const { url, close } = await listenOn(
+      makeApp(bridge, {
+        onRequestStart: (e) => startEvents.push(e),
+        onRequestEnd: (e) => endEvents.push(e),
+      }),
+    );
+    try {
+      await fetch(`${url}/internal/pipeline/getRun`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Request-Id': 'trace-xyz' },
+        body: JSON.stringify({ args: ['r-1'] }),
+      });
+      expect(startEvents[0]?.requestId).toBe('trace-xyz');
+      expect(endEvents[0]?.requestId).toBe('trace-xyz');
+    } finally {
+      await close();
+    }
+  });
+
+  it('requestId is undefined in hook events when header is absent', async () => {
+    const bridge = makeFakeBridge();
+    bridge.setReturn('getRun', null);
+    const endEvents: import('../src/worker-router').WorkerRequestEndEvent[] = [];
+    const { url, close } = await listenOn(
+      makeApp(bridge, { onRequestEnd: (e) => endEvents.push(e) }),
+    );
+    try {
+      await fetch(`${url}/internal/pipeline/getRun`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ args: ['r-1'] }),
+      });
+      expect(endEvents[0]?.requestId).toBeUndefined();
+    } finally {
+      await close();
+    }
+  });
+
+  it('echoes X-Request-Id on inspector verbs', async () => {
+    const bridge = makeFakeBridge();
+    const { url, close } = await listenOn(makeApp(bridge));
+    try {
+      const res = await fetch(`${url}/internal/pipeline/inspector.paginatePending`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Request-Id': 'insp-req-1' },
+        body: JSON.stringify({ args: [{ limit: 5 }] }),
+      });
+      expect(res.headers.get('x-request-id')).toBe('insp-req-1');
+    } finally {
+      await close();
+    }
+  });
+});
