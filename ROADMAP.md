@@ -67,8 +67,11 @@ First tagged release. Ships the complete wire:
 | wave14-h | `729dd0e` | docs: update ROADMAP + CONSTITUTION for wave14 |
 | wave14-i | `44cb13c` | http-bridge: add BridgeRpcError.toJSON() for structured logger compatibility |
 | wave14-j | `6a54d0e` | http-bridge: add maxDelayMs cap to BridgeRetryOptions backoff |
+| wave14-k | `7908618` | docs: backlog cleanup after wave14-i/j |
+| wave14-l | `b52c4ef` | http-bridge: add jitter option to BridgeRetryOptions |
+| wave14-m | `3826ce7` | test: composite wave14 smoke test (wire-bridge) |
 
-Current HEAD: `6a54d0e`
+Current HEAD: `3826ce7`
 
 ## Near-term queue (pre-v1.0)
 

@@ -160,18 +160,17 @@ these. Each item must satisfy the "Good-enhancement criteria" below.
 
 2. *(Renumbered)* **Graduate bridge-types mirrors (blocked — see item 1 above).**
 
-3. **Add `BridgeRetryOptions.jitter` for thundering-herd prevention** (~25 LOC).
-   Exponential backoff without jitter causes correlated retry storms when multiple
-   clients hit the same transient error at the same time. Add an optional
-   `jitter?: boolean` flag (default false); when true, apply full jitter:
-   `delay = Math.random() * Math.min(backoffMs * 2^(attempt-1), maxDelayMs)`.
-   Pairs well with `maxDelayMs`.
+**Completed (wave14, continued):**
+- ~~BridgeRetryOptions.jitter for thundering-herd prevention~~ ✅ commit b52c4ef (hub#135)
+- ~~Wire-bridge composite wave14 smoke test~~ ✅ commit 3826ce7 (hub#154)
 
-4. **Wire-bridge composite smoke test** (~30 LOC tests). A single end-to-end test
-   that exercises `wirePipelineBridge` in remote mode → `HTTPPipelineBridge` with
-   `requestIdFactory` + `maxDelayMs` + `onRequestEnd` all active simultaneously,
-   making one round-trip to a `createWorkerRouter` server. Validates that wave14
-   features compose without conflict.
+**Remaining open work:**
+
+2. *(Renumbered)* **Graduate bridge-types mirrors (blocked — see item 1 above).**
+   No new self-driven candidates identified after exhaustive wave14 backlog.
+   Next session should re-read this file and check whether distributed-core has
+   advanced; if not, propose a new backlog item aligned with consumer feedback
+   or operator requests.
 
 ## Good-enhancement criteria
 
