@@ -903,3 +903,40 @@ describe('HTTPPipelineBridge — network-retry and hook-throw safety', () => {
     expect(err.message).toContain('Service Unavailable');
   });
 });
+
+// ---------------------------------------------------------------------------
+// Defensive guard: non-BridgeRpcError and nullish fetch-throw edge cases
+// ---------------------------------------------------------------------------
+
+describe('HTTPPipelineBridge — non-BridgeRpcError and nullish fetch-throw edge cases', () => {
+  test('re-throws TypeError when JSON.stringify fails due to circular argument', async () => {
+    const bridge = new HTTPPipelineBridge({ workerBaseUrl: 'http://127.0.0.1:1' });
+    const circular: any = { pipelineId: 'p1', triggeredBy: { userId: 'u1' } };
+    circular.self = circular;
+    const err = await bridge.trigger(circular).catch((e) => e);
+    expect(err).toBeInstanceOf(TypeError);
+    expect(err.message).toMatch(/circular/i);
+  });
+
+  test('uses "Error" as name fallback when fetch throws an object without a name property', async () => {
+    const bridge = new HTTPPipelineBridge({
+      workerBaseUrl: 'http://127.0.0.1:1',
+      fetch: async () => { throw { message: 'no-name-here' }; },
+    });
+    const err = await bridge.getRun('r-1').catch((e) => e);
+    expect(err).toBeInstanceOf(BridgeRpcError);
+    expect(err.status).toBe(0);
+    expect(err.message).toContain('Error: no-name-here');
+  });
+
+  test('uses String(err) as message fallback when fetch throws an object without a message property', async () => {
+    const bridge = new HTTPPipelineBridge({
+      workerBaseUrl: 'http://127.0.0.1:1',
+      fetch: async () => { throw { name: 'CustomErr' }; },
+    });
+    const err = await bridge.getRun('r-1').catch((e) => e);
+    expect(err).toBeInstanceOf(BridgeRpcError);
+    expect(err.status).toBe(0);
+    expect(err.message).toContain('CustomErr:');
+  });
+});

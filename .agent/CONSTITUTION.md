@@ -116,12 +116,11 @@ depend on them.
 
 ## Current phase
 
-**Phase R5 complete (wave15).** v0.2.1 tagged and pushed. CHANGELOG added,
-DC peer bumped to v0.19.7, service-runtime peer bumped to v0.1.6, mirror
-types reclassified STABLE, e2e contract test added, getDLQ presence route
-added, wire-v1.md spec written. Library is at v0.2.1 with 135 tests across
-5 suites. Phase R2 (bridge-types mirror graduation) is blocked on
-`distributed-core` re-exporting the mirror types (DC #145).
+**Phase R5 complete (wave15). Wave16+17 hardening complete.** v0.2.1 tagged
+and pushed. All three source files (http-bridge, wire-bridge, worker-router)
+now at **100% branch coverage** (150 tests across 5 suites, wave17 final).
+Phase R2 (bridge-types mirror graduation) is blocked on `distributed-core`
+re-exporting the mirror types (DC #145).
 
 See `ROADMAP.md` for the full wave history and phase status.
 
@@ -190,9 +189,8 @@ these. Each item must satisfy the "Good-enhancement criteria" below.
    `ContextPatch` export before proceeding. If present in DC, remove local
    mirrors and switch to direct imports (Phase R2).
 
-   No other self-driven candidates identified after wave15. Next session
-   should re-read this file and check consumer feedback or operator requests
-   for new backlog items aligned with the v1.0 DoD.
+   No other self-driven candidates identified after wave17. 100% branch
+   coverage achieved (150 tests); v1.0 DoD coverage requirement is met.
 
 ## Good-enhancement criteria
 
