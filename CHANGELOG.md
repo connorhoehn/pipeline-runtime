@@ -11,6 +11,15 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.2.3] — 2026-05-16
+
+### Internal
+
+- Bumped `@connorhoehn/service-runtime` peer pin v0.1.6 → v0.1.14. Picks up two service-auth bug fixes: `signEnvelope` now rejects serviceId strings containing dots (v0.1.7), and `canonicalise` now throws on non-plain objects instead of silently producing wrong signatures (v0.1.8). No call-site changes.
+- Migrated `import type { Logger } from 'pino'` → `import type { Logger } from '@connorhoehn/service-runtime'` in `src/worker-router.ts` and `src/wire-bridge.ts`. Reduces direct pino coupling in source; type shape is identical (service-runtime re-exports pino's Logger).
+
+---
+
 ## [0.2.2] — 2026-05-16
 
 ### Changed

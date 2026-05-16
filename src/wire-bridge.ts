@@ -14,7 +14,7 @@
 
 import { HTTPPipelineBridge } from './http-bridge';
 import type { PipelineBridge } from './bridge-types';
-import type { Logger } from 'pino';
+import type { Logger } from '@connorhoehn/service-runtime';
 
 /**
  * Caller-supplied factory for the in-process bridge. Invoked exactly once

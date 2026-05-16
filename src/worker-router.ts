@@ -30,7 +30,7 @@
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import type { PipelineBridge } from './bridge-types';
 import { verifyEnvelope, SERVICE_AUTH_HEADER } from '@connorhoehn/service-runtime';
-import type { Logger } from 'pino';
+import type { Logger } from '@connorhoehn/service-runtime';
 
 /**
  * Observability event emitted by {@link createWorkerRouter} at the start
