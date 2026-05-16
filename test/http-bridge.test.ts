@@ -842,3 +842,64 @@ describe('HTTPPipelineBridge — JSON parse failure paths', () => {
     expect((err as BridgeRpcError).message).toContain('invalid JSON in response');
   });
 });
+
+// ---------------------------------------------------------------------------
+// Network-error retry (status 0) and hook-throw safety
+// ---------------------------------------------------------------------------
+
+describe('HTTPPipelineBridge — network-retry and hook-throw safety', () => {
+  let harness: Harness;
+  beforeEach(async () => { harness = await startHarness(); });
+  afterEach(async () => { await harness.close(); });
+
+  test('retries on TypeError (network error → status 0) and succeeds on second attempt', async () => {
+    harness.on('trigger', () => ({ body: { result: { runId: 'r-net-retry' } } }));
+    let callCount = 0;
+    const bridge = new HTTPPipelineBridge({
+      workerBaseUrl: harness.baseUrl,
+      retry: { attempts: 2, backoffMs: 1 },
+      fetch: async (url, init) => {
+        callCount++;
+        if (callCount === 1) throw new TypeError('fetch failed');
+        return fetch(url, init);
+      },
+    });
+    const result = await bridge.trigger({ pipelineId: 'p1', triggeredBy: { userId: 'u1' } });
+    expect((result as any).runId).toBe('r-net-retry');
+    expect(callCount).toBe(2);
+  });
+
+  test('swallows non-Error thrown by onRequestStart hook and completes the RPC', async () => {
+    harness.on('getRun', () => ({ body: { result: { runId: 'r-start-safe' } } }));
+    const bridge = new HTTPPipelineBridge({
+      workerBaseUrl: harness.baseUrl,
+      timeoutMs: 2000,
+      onRequestStart: () => { throw 'start-hook-non-error'; },
+    });
+    const result = await bridge.getRun('r-1');
+    expect((result as any).runId).toBe('r-start-safe');
+  });
+
+  test('swallows non-Error thrown by onRequestEnd hook and completes the RPC', async () => {
+    harness.on('getRun', () => ({ body: { result: { runId: 'r-end-safe' } } }));
+    const bridge = new HTTPPipelineBridge({
+      workerBaseUrl: harness.baseUrl,
+      timeoutMs: 2000,
+      onRequestEnd: () => { throw 'end-hook-non-error'; },
+    });
+    const result = await bridge.getRun('r-2');
+    expect((result as any).runId).toBe('r-end-safe');
+  });
+
+  test('uses response.statusText when non-2xx body has { error: {} } with no message field', async () => {
+    harness.on('getRun', () => ({ status: 503, body: { error: {} } }));
+    const bridge = new HTTPPipelineBridge({
+      workerBaseUrl: harness.baseUrl,
+      timeoutMs: 2000,
+    });
+    const err = await bridge.getRun('r-1').catch((e) => e);
+    expect(err).toBeInstanceOf(BridgeRpcError);
+    expect(err.status).toBe(503);
+    expect(err.message).toContain('Service Unavailable');
+  });
+});

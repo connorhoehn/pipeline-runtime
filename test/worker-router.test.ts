@@ -824,3 +824,99 @@ describe('createWorkerRouter — inspector branch coverage', () => {
     expect(endEvents[0]?.error).toBeInstanceOf(Error);
   });
 });
+
+// ─── Layer 9: remaining branch coverage — non-Error throws + hook safety ──────
+
+describe('createWorkerRouter — non-Error throws and hook-throw safety', () => {
+  it('returns 500 with stringified message when DISPATCH bridge method throws a non-Error', async () => {
+    const bridge = makeFakeBridge();
+    bridge.trigger = async () => { throw 'string-error-from-trigger'; };
+    const app = makeApp(bridge);
+    const res = await request(app)
+      .post('/internal/pipeline/trigger')
+      .send({ args: [{ pipelineId: 'p1', triggeredBy: { userId: 'u1' } }] });
+    expect(res.status).toBe(500);
+    expect(res.body.error.message).toBe('string-error-from-trigger');
+  });
+
+  it('echoes X-Request-Id on getDLQ when request carries the header', async () => {
+    const { url, close } = await listenOn(makeApp(makeFakeBridge()));
+    try {
+      const res = await fetch(`${url}/internal/pipeline/getDLQ`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Request-Id': 'dlq-req-999' },
+        body: JSON.stringify({}),
+      });
+      expect(res.status).toBe(200);
+      expect(res.headers.get('x-request-id')).toBe('dlq-req-999');
+    } finally {
+      await close();
+    }
+  });
+
+  it('returns 504 when getDLQ times out', async () => {
+    const bridge = makeFakeBridge();
+    (bridge as any).getDLQ = () => new Promise(() => {});
+    const app = makeApp(bridge, { timeoutMs: 50 });
+    const res = await request(app).post('/internal/pipeline/getDLQ').send({});
+    expect(res.status).toBe(504);
+  }, 5000);
+
+  it('returns 500 with stringified message when getDLQ throws a non-Error value', async () => {
+    const bridge = makeFakeBridge();
+    (bridge as any).getDLQ = () => { throw 'dlq-string-error'; };
+    const app = makeApp(bridge);
+    const res = await request(app).post('/internal/pipeline/getDLQ').send({});
+    expect(res.status).toBe(500);
+    expect(res.body.error.message).toBe('dlq-string-error');
+  });
+
+  it('returns 504 when inspector verb times out', async () => {
+    const bridge = makeFakeBridge();
+    (bridge as any).getInspector = () => ({ paginatePending: () => new Promise(() => {}) });
+    const app = makeApp(bridge, { timeoutMs: 50 });
+    const res = await request(app)
+      .post('/internal/pipeline/inspector.paginatePending')
+      .send({ args: [{}] });
+    expect(res.status).toBe(504);
+  }, 5000);
+
+  it('returns 500 with stringified message when inspector verb throws a non-Error value', async () => {
+    const bridge = makeFakeBridge();
+    (bridge as any).getInspector = () => ({
+      paginatePending: () => { throw 'inspector-string-error'; },
+    });
+    const app = makeApp(bridge);
+    const res = await request(app)
+      .post('/internal/pipeline/inspector.paginatePending')
+      .send({ args: [{}] });
+    expect(res.status).toBe(500);
+    expect(res.body.error.message).toBe('inspector-string-error');
+  });
+
+  it('swallows non-Error thrown by onRequestStart and still serves the RPC', async () => {
+    const bridge = makeFakeBridge();
+    bridge.setReturn('trigger', { runId: 'r-hook-safe' });
+    const app = makeApp(bridge, {
+      onRequestStart: () => { throw 'start-hook-non-error'; },
+    });
+    const res = await request(app)
+      .post('/internal/pipeline/trigger')
+      .send({ args: [{ pipelineId: 'p1', triggeredBy: { userId: 'u1' } }] });
+    expect(res.status).toBe(200);
+    expect(res.body.result.runId).toBe('r-hook-safe');
+  });
+
+  it('swallows non-Error thrown by onRequestEnd and still returns the RPC result', async () => {
+    const bridge = makeFakeBridge();
+    bridge.setReturn('trigger', { runId: 'r-end-hook-safe' });
+    const app = makeApp(bridge, {
+      onRequestEnd: () => { throw 'end-hook-non-error'; },
+    });
+    const res = await request(app)
+      .post('/internal/pipeline/trigger')
+      .send({ args: [{ pipelineId: 'p1', triggeredBy: { userId: 'u1' } }] });
+    expect(res.status).toBe(200);
+    expect(res.body.result.runId).toBe('r-end-hook-safe');
+  });
+});
