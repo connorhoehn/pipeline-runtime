@@ -79,8 +79,9 @@ First tagged release. Ships the complete wire:
 | wave15-f | `d2072c0` | test: add e2e contract test (pipeline-worker in-process ↔ HTTPPipelineBridge) |
 | wave15-g | `6a56748` | feat: add getDLQ presence route to worker-router |
 | wave15-h | `f7088ae` | docs: add docs/wire-v1.md versioned wire format spec |
+| wave15-i | `3688879` | chore: bump version to 0.2.1; tag v0.2.1 |
 
-Current HEAD: `f7088ae`
+Current HEAD: `3688879`
 
 ## Near-term queue (pre-v1.0)
 
@@ -120,6 +121,7 @@ Removal itself is a v2 item.
 - [x] E2e contract test — real pipeline-worker ↔ HTTPPipelineBridge (commit d2072c0)
 - [x] getDLQ presence route on worker-router (commit 6a56748)
 - [x] docs/wire-v1.md versioned wire spec (commit f7088ae)
+- [x] v0.2.1 tag pushed on origin (commit 3688879)
 
 ## Blocked / deferred
 

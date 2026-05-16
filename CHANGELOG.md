@@ -9,6 +9,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+---
+
+## [0.2.1] — 2026-05-16
+
 ### Added
 
 - **`POST /internal/pipeline/getDLQ`** — new presence route on `createWorkerRouter`. Returns `{ result: null }` when the bridge has no DLQ wired, and `{ result: {} }` when a `DeadLetterQueue` object is returned. Never returns 501; the DLQ object is not serializable over HTTP so the route conveys presence only.
@@ -79,6 +83,7 @@ Initial release. Ships the complete wire between `platform-api` and `pipeline-wo
 - **`BridgeRetryOptions`** — opt-in retry policy: `attempts`, `backoffMs`, `shouldRetry` predicate. Retries on network/timeout and `502`/`503`/`504`; never on `4xx`.
 - **`setPipelineBridge` / `getPipelineBridge`** — legacy singleton accessors for in-place migration. New consumers should use `wirePipelineBridge` instead.
 
-[Unreleased]: https://github.com/connorhoehn/pipeline-runtime/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/connorhoehn/pipeline-runtime/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/connorhoehn/pipeline-runtime/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/connorhoehn/pipeline-runtime/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/connorhoehn/pipeline-runtime/releases/tag/v0.1.0
