@@ -81,13 +81,13 @@ bundled. Peers:
   Imports via sub-paths: `PipelineRunSnapshot`/`PendingApprovalRow` from
   `distributed-core/applications/pipeline`; `QueueInspector`/`DeadLetterQueue`
   from `distributed-core/messaging-queue`; `BusEvent`/`ApplicationModuleDashboardData`
-  from the main index. Local mirrors in `src/bridge-types.ts` for `ContextPatch`,
-  `PatchResult`, `JsonPatchOperation` (not yet in any DC sub-path). These mirrors
-  are STABLE exports; switch to direct imports when DC tags a release that includes
-  them (Phase R2).
-- **`@connorhoehn/service-runtime`** — pinned to `#v0.1.6`. Source of
-  `signEnvelope` / `verifyEnvelope` for HMAC and the
-  `SERVICE_AUTH_HEADER` constant (`X-Service-Auth`).
+  from the main index. `ContextPatch`, `PatchResult`, `JsonPatchOperation` are also
+  imported directly from `distributed-core/applications/pipeline` (Phase R2 complete,
+  wave18-a — no local mirrors remain in `src/bridge-types.ts`).
+- **`@connorhoehn/service-runtime`** — pinned to `#v0.1.14`. Source of
+  `signEnvelope` / `verifyEnvelope` for HMAC, `SERVICE_AUTH_HEADER` constant
+  (`X-Service-Auth`), and the re-exported `Logger` type (used in worker-router and
+  wire-bridge — avoids direct pino type import).
 - **`express`** — `^4.0.0`. `createWorkerRouter` returns an Express
   `Router`.
 - **`pino`** — `^9.0.0`. Loggers passed in by the consumer.
