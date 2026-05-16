@@ -64,8 +64,11 @@ First tagged release. Ships the complete wire:
 | wave14-e | `984e3df` | bridge-types: mark setPipelineBridge/getPipelineBridge @deprecated |
 | wave14-f | `8d374f8` | worker-router: structured pino logging for RPC dispatch |
 | wave14-g | `ac3a8d7` | http-bridge: client-side X-Request-Id stamping via requestIdFactory |
+| wave14-h | `729dd0e` | docs: update ROADMAP + CONSTITUTION for wave14 |
+| wave14-i | `44cb13c` | http-bridge: add BridgeRpcError.toJSON() for structured logger compatibility |
+| wave14-j | `6a54d0e` | http-bridge: add maxDelayMs cap to BridgeRetryOptions backoff |
 
-Current HEAD: `ac3a8d7`
+Current HEAD: `6a54d0e`
 
 ## Near-term queue (pre-v1.0)
 

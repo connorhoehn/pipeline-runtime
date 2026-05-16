@@ -147,22 +147,31 @@ these. Each item must satisfy the "Good-enhancement criteria" below.
    these types. Check `node_modules/distributed-core/dist/index.d.ts` for
    `ContextPatch` export before filing; if present, proceed.
 
-2. **`wirePipelineBridge` onModeSelected hook** (~20 LOC). Currently, which
-   transport was chosen (remote / in-process / unwired) surfaces only as a
-   pino log line. Add an `onModeSelected?: (mode: 'remote' | 'in-process' |
-   'unwired') => void` callback to `WirePipelineBridgeOptions` so consumers
-   can route to metrics without parsing log output.
+**Completed (wave14, continued):**
+- ~~BridgeRpcError.toJSON()~~ ✅ commit 44cb13c (hub#124)
+- ~~BridgeRetryOptions.maxDelayMs backoff cap~~ ✅ commit 6a54d0e (hub#132)
+- ~~wire-bridge unwired/bootstrap-failure coverage~~ ✅ already covered in test/wire-bridge.test.ts
 
-3. **`BridgeRpcError.toJSON()`** (~10 LOC + tests). `BridgeRpcError` extends
-   `Error`, which JSON.stringify() serialises as `{}`. Add a `toJSON()` that
-   returns `{ name, message, status, method, body }` so structured loggers
-   (pino, winston) can capture the full error shape in log records without
-   custom serialisers.
+**Scratched:**
+- ~~onModeSelected hook on wirePipelineBridge~~ — REDUNDANT. `WirePipelineBridgeResult.mode`
+  is already synchronous; consumers can read it directly without a callback.
 
-4. **wire-bridge: explicit coverage for unwired and bootstrap-failure paths**
-   (~30 LOC tests). The `mode: 'unwired'` path (no URL, no bootstrap) and the
-   in-process bootstrap rejection path are not tested in `test/wire-bridge.test.ts`.
-   Add 3-4 test cases to close those branches.
+**Remaining open work:**
+
+2. *(Renumbered)* **Graduate bridge-types mirrors (blocked — see item 1 above).**
+
+3. **Add `BridgeRetryOptions.jitter` for thundering-herd prevention** (~25 LOC).
+   Exponential backoff without jitter causes correlated retry storms when multiple
+   clients hit the same transient error at the same time. Add an optional
+   `jitter?: boolean` flag (default false); when true, apply full jitter:
+   `delay = Math.random() * Math.min(backoffMs * 2^(attempt-1), maxDelayMs)`.
+   Pairs well with `maxDelayMs`.
+
+4. **Wire-bridge composite smoke test** (~30 LOC tests). A single end-to-end test
+   that exercises `wirePipelineBridge` in remote mode → `HTTPPipelineBridge` with
+   `requestIdFactory` + `maxDelayMs` + `onRequestEnd` all active simultaneously,
+   making one round-trip to a `createWorkerRouter` server. Validates that wave14
+   features compose without conflict.
 
 ## Good-enhancement criteria
 
