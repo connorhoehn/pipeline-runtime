@@ -20,8 +20,9 @@
 // route here, so 501 is reserved for misconfiguration / stub bridges.
 //
 // What's covered: the 15 request/response methods plus 6 inspector
-// sub-routes. DLQ is intentionally NOT exposed — its long-running
-// redrive semantics need a different transport.
+// sub-routes, and a getDLQ presence route (returns null when not wired,
+// {} when wired — the DeadLetterQueue object is not serializable over HTTP;
+// use dedicated dlq.* routes when redrive/list operations are needed).
 //
 // What's NOT covered: PublicBusEvent fan-out (pipeline.run.reassigned
 // etc.). The worker will publish those to event-catalog directly.
@@ -282,6 +283,30 @@ export function createWorkerRouter(
       }
     });
   }
+
+  // getDLQ presence route — bridge.getDLQ() optional; absent or null → { result: null }
+  router.post('/getDLQ', async (req: Request, res: Response) => {
+    const startedAtMs = Date.now();
+    const requestId = req.get('X-Request-Id') || undefined;
+    if (requestId) res.setHeader('X-Request-Id', requestId);
+    log?.debug({ method: 'getDLQ', kind: 'rpc', requestId }, 'rpc start');
+    safeInvokeWorker(onStart, { method: 'getDLQ', kind: 'rpc', startedAtMs, requestId });
+    try {
+      const dlq =
+        typeof bridge.getDLQ === 'function'
+          ? await raceWithTimeout(Promise.resolve(bridge.getDLQ()), timeoutMs)
+          : null;
+      // DeadLetterQueue is an object with methods — not serializable. Return
+      // null (not wired) or {} (wired, client checks presence).
+      res.json({ result: dlq === null || dlq === undefined ? null : {} });
+      emitWorkerEnd(onEnd, 'getDLQ', 'rpc', startedAtMs, 200, undefined, requestId, log);
+    } catch (err) {
+      const status = err instanceof TimeoutError ? 504 : 500;
+      const message = err instanceof Error ? err.message : String(err);
+      res.status(status).json({ error: { message } });
+      emitWorkerEnd(onEnd, 'getDLQ', 'rpc', startedAtMs, status, err, requestId, log);
+    }
+  });
 
   // Inspector sub-routes — bridge.getInspector() optional; absent → 501
   for (const verb of INSPECTOR_VERBS) {

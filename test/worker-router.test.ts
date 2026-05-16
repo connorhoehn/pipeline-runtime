@@ -632,3 +632,46 @@ describe('createWorkerRouter — structured logging', () => {
     expect(res.status).toBe(200);
   });
 });
+
+// ─── Layer 7: getDLQ presence route ───────────────────────────────────────
+
+describe('createWorkerRouter — getDLQ route', () => {
+  it('returns { result: null } when bridge has no getDLQ method', async () => {
+    const bridge = makeFakeBridge();
+    const app = makeApp(bridge);
+
+    const res = await request(app)
+      .post('/internal/pipeline/getDLQ')
+      .send({});
+
+    expect(res.status).toBe(200);
+    expect(res.body.result).toBeNull();
+  });
+
+  it('returns { result: null } when bridge.getDLQ() returns null', async () => {
+    const bridge = makeFakeBridge();
+    (bridge as any).getDLQ = jest.fn(() => null);
+    const app = makeApp(bridge);
+
+    const res = await request(app)
+      .post('/internal/pipeline/getDLQ')
+      .send({});
+
+    expect(res.status).toBe(200);
+    expect(res.body.result).toBeNull();
+  });
+
+  it('returns { result: {} } when bridge.getDLQ() returns a DLQ object', async () => {
+    const bridge = makeFakeBridge();
+    const fakeDlq = { list: jest.fn(), redrive: jest.fn() };
+    (bridge as any).getDLQ = jest.fn(() => fakeDlq);
+    const app = makeApp(bridge);
+
+    const res = await request(app)
+      .post('/internal/pipeline/getDLQ')
+      .send({});
+
+    expect(res.status).toBe(200);
+    expect(res.body.result).toEqual({});
+  });
+});
