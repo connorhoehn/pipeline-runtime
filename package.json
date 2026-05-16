@@ -1,6 +1,6 @@
 {
   "name": "@connorhoehn/pipeline-runtime",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Shared pipeline bridge wire — PipelineBridge interface, HTTPPipelineBridge client, worker-router server, and wire-bridge env-var selection. Consumed by platform-api (M4 owner-side) and pipeline-worker (M4 extracted-runtime side).",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
