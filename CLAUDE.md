@@ -77,14 +77,15 @@ No service to run — this is a library.
 All transitively-used types come from peer dependencies; nothing is
 bundled. Peers:
 
-- **`distributed-core`** — currently `github:connorhoehn/distributed-core#v0.19.4`.
-  Source of `PipelineRunSnapshot`, `BusEvent`, `PendingApprovalRow`,
-  `QueueInspector`, `DeadLetterQueue`, `ApplicationModuleDashboardData`.
-  Local mirrors live in `src/bridge-types.ts` for types added post-v0.14.2
-  that the currently-pinned tag doesn't yet re-export (`ContextPatch`,
-  `PatchResult`, `JsonPatchOperation`); they switch back to direct
-  imports once the pin advances to a release that re-exports them.
-- **`@connorhoehn/service-runtime`** — pinned to `#v0.1.1`. Source of
+- **`distributed-core`** — currently `github:connorhoehn/distributed-core#v0.19.7`.
+  Imports via sub-paths: `PipelineRunSnapshot`/`PendingApprovalRow` from
+  `distributed-core/applications/pipeline`; `QueueInspector`/`DeadLetterQueue`
+  from `distributed-core/messaging-queue`; `BusEvent`/`ApplicationModuleDashboardData`
+  from the main index. Local mirrors in `src/bridge-types.ts` for `ContextPatch`,
+  `PatchResult`, `JsonPatchOperation` (not yet in any DC sub-path). These mirrors
+  are STABLE exports; switch to direct imports when DC tags a release that includes
+  them (Phase R2).
+- **`@connorhoehn/service-runtime`** — pinned to `#v0.1.6`. Source of
   `signEnvelope` / `verifyEnvelope` for HMAC and the
   `SERVICE_AUTH_HEADER` constant (`X-Service-Auth`).
 - **`express`** — `^4.0.0`. `createWorkerRouter` returns an Express
@@ -100,11 +101,13 @@ bundled. Peers:
 `createWorkerRouter`, `WorkerRouterOptions`,
 `WorkerRequestStartEvent`, `WorkerRequestEndEvent`,
 `wirePipelineBridge`, `WirePipelineBridgeOptions`,
-`WirePipelineBridgeResult`, `InProcessBootstrap`.
+`WirePipelineBridgeResult`, `InProcessBootstrap`,
+`ContextPatch`, `PatchResult`, `JsonPatchOperation`,
+`BusEvent`, `PipelineRunSnapshot`, `PendingApprovalRow`.
 
-**INTERNAL (subject to change without major bump):** local mirror types
-listed above; `setPipelineBridge` / `getPipelineBridge` legacy singleton
-accessors (slated for removal in v2).
+**INTERNAL (subject to change without major bump):**
+`setPipelineBridge` / `getPipelineBridge` legacy singleton accessors
+(slated for removal in v2).
 
 Any change to a STABLE export ships with a handoff to each consuming
 agent (`platform-api`, `pipeline-worker`). Breaking changes require a

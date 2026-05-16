@@ -66,12 +66,18 @@ agents. Breaking changes require a blocker first.
 `BridgeRequestStartEvent`, `BridgeRequestEndEvent`, `createWorkerRouter`,
 `WorkerRouterOptions`, `WorkerRequestStartEvent`, `WorkerRequestEndEvent`,
 `wirePipelineBridge`, `WirePipelineBridgeOptions`, `WirePipelineBridgeResult`,
-`InProcessBootstrap`.
+`InProcessBootstrap`, `ContextPatch`, `PatchResult`, `JsonPatchOperation`,
+`BusEvent`, `PipelineRunSnapshot`, `PendingApprovalRow`.
+
+Note: `ContextPatch`, `PatchResult`, `JsonPatchOperation`, `BusEvent`,
+`PipelineRunSnapshot`, and `PendingApprovalRow` are currently re-declared as
+local mirrors in `src/bridge-types.ts` because `distributed-core` v0.19.7 has
+not yet re-exported them from its main index. Once the DC pin advances to a
+release that re-exports them, switch to direct imports (Phase R2). The local
+mirror shapes are STABLE — pipeline-worker and platform-api may import and
+depend on them.
 
 **INTERNAL (subject to change without major bump):**
-- `ContextPatch`, `PatchResult`, `JsonPatchOperation`, `BusEvent`,
-  `PipelineRunSnapshot`, `PendingApprovalRow` — local mirrors in
-  `src/bridge-types.ts` until `distributed-core` re-exports them.
 - `setPipelineBridge`, `getPipelineBridge` — singleton accessors, slated for
   removal in v2.
 

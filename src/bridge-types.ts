@@ -12,12 +12,11 @@ import type {
   DeadLetterQueue,
 } from 'distributed-core/messaging-queue';
 
-// hub#2226: local mirror of the distributed-core types added in commit
-// `eee7ab2` (post-v0.14.2). The currently-pinned tag predates these
-// declarations, so we redeclare the structural shape here so the bridge
-// signatures compile against today's pin. When the pin advances to a
-// release that re-exports them from distributed-core's index, switch back
-// to `import type { ContextPatch, PatchResult } from 'distributed-core'`.
+// Local mirrors of distributed-core types not yet re-exported from the main
+// DC index. These are STABLE exports of pipeline-runtime — consumers (including
+// pipeline-worker) may import and depend on them. When the DC pin advances to
+// a release that re-exports them, remove these mirrors and switch to direct
+// imports (Phase R2 in ROADMAP). Shape must not change without a major bump.
 export interface JsonPatchOperation {
   op: 'add' | 'remove' | 'replace' | 'move' | 'copy' | 'test';
   path: string;
