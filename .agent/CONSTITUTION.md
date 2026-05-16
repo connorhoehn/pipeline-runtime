@@ -114,11 +114,12 @@ imported from their respective DC sub-paths. No local mirrors remain in
 
 ## Current phase
 
-**Phase R2 complete (wave18-a).** v0.2.2 tagged and pushed. `ContextPatch`,
-`PatchResult`, and `JsonPatchOperation` are now imported directly from
-`distributed-core/applications/pipeline` — local mirrors removed. All
-150 tests pass; 100% branch coverage maintained across all three source
-files. No remaining self-driven candidates.
+**Phase R2 complete (wave18-a). v0.2.3 tagged and pushed (wave19-a).**
+`ContextPatch`, `PatchResult`, and `JsonPatchOperation` are imported directly
+from `distributed-core/applications/pipeline` — no local mirrors. `Logger`
+type imported from `@connorhoehn/service-runtime` rather than direct pino.
+service-runtime peer at v0.1.14. All 150 tests pass; 100% branch coverage
+maintained. No remaining self-driven candidates.
 
 See `ROADMAP.md` for the full wave history and phase status.
 
