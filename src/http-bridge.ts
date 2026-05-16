@@ -137,6 +137,8 @@ export interface BridgeRequestStartEvent {
   method: string;
   attempt: number;
   startedAtMs: number;
+  /** Correlation ID stamped on the outbound request as `X-Request-Id`. Present only when `requestIdFactory` is configured. */
+  requestId?: string;
 }
 
 /**
@@ -163,6 +165,8 @@ export interface BridgeRequestEndEvent {
    * non-retryable errors, or successful calls.
    */
   retriesExhausted?: boolean;
+  /** Correlation ID stamped on the outbound request as `X-Request-Id`. Present only when `requestIdFactory` is configured. */
+  requestId?: string;
 }
 
 /**
@@ -209,6 +213,18 @@ export interface HTTPPipelineBridgeOptions {
    * @stable — additive opt-in.
    */
   retry?: BridgeRetryOptions;
+  /**
+   * Optional factory called once per logical RPC call (before any retry) to
+   * produce a correlation ID. The returned value is stamped on every outbound
+   * fetch attempt as `X-Request-Id` and surfaced in `BridgeRequestStartEvent`
+   * and `BridgeRequestEndEvent` as `requestId`. Useful for end-to-end tracing
+   * when paired with `createWorkerRouter`'s `X-Request-Id` echo.
+   *
+   * Example: `requestIdFactory: () => crypto.randomUUID()`
+   *
+   * @stable — additive opt-in.
+   */
+  requestIdFactory?: () => string;
   /**
    * Observability hook fired when an outbound RPC begins. Errors thrown
    * by the callback are swallowed and logged via `process.emitWarning`
@@ -282,6 +298,7 @@ export class HTTPPipelineBridge implements PipelineBridge {
   private readonly retryAttempts: number;
   private readonly retryBackoffMs: number;
   private readonly shouldRetry: (err: BridgeRpcError) => boolean;
+  private readonly requestIdFactory?: () => string;
   private readonly onRequestStart?: (e: BridgeRequestStartEvent) => void;
   private readonly onRequestEnd?: (e: BridgeRequestEndEvent) => void;
   // Inspector / DLQ proxies are stateful handles; we cache so callers that
@@ -311,6 +328,7 @@ export class HTTPPipelineBridge implements PipelineBridge {
     this.retryBackoffMs = retry?.backoffMs ?? DEFAULT_BACKOFF_MS;
     this.shouldRetry = retry?.shouldRetry ?? defaultShouldRetry;
 
+    this.requestIdFactory = opts.requestIdFactory;
     this.onRequestStart = opts.onRequestStart;
     this.onRequestEnd = opts.onRequestEnd;
   }
@@ -330,10 +348,11 @@ export class HTTPPipelineBridge implements PipelineBridge {
    * caller-cast is acceptable for proof-of-interface work.
    */
   private async rpc<R>(method: string, args: unknown[]): Promise<R> {
+    const requestId = this.requestIdFactory?.();
     let lastError: BridgeRpcError | null = null;
     for (let attempt = 1; attempt <= this.retryAttempts; attempt++) {
       try {
-        return await this.rpcOnce<R>(method, args, attempt);
+        return await this.rpcOnce<R>(method, args, attempt, requestId);
       } catch (err) {
         if (!(err instanceof BridgeRpcError)) throw err;
         lastError = err;
@@ -357,7 +376,7 @@ export class HTTPPipelineBridge implements PipelineBridge {
    * boundary; never throws synchronously past the hook layer (errors
    * always become BridgeRpcError).
    */
-  private async rpcOnce<R>(method: string, args: unknown[], attempt: number): Promise<R> {
+  private async rpcOnce<R>(method: string, args: unknown[], attempt: number, requestId?: string): Promise<R> {
     const url = `${this.workerBaseUrl}/internal/pipeline/${method}`;
     const body = JSON.stringify({ args });
     const headers: Record<string, string> = {
@@ -366,9 +385,12 @@ export class HTTPPipelineBridge implements PipelineBridge {
     if (this.signOpts) {
       headers[SERVICE_AUTH_HEADER] = signEnvelope(body, this.signOpts);
     }
+    if (requestId) {
+      headers['X-Request-Id'] = requestId;
+    }
 
     const startedAtMs = Date.now();
-    safeInvoke(this.onRequestStart, { method, attempt, startedAtMs }, 'onRequestStart');
+    safeInvoke(this.onRequestStart, { method, attempt, startedAtMs, requestId }, 'onRequestStart');
 
     let response: Response;
     try {
@@ -386,7 +408,7 @@ export class HTTPPipelineBridge implements PipelineBridge {
       const name = cause?.name ?? 'Error';
       const msg = cause?.message ?? String(err);
       const wrapped = new BridgeRpcError(method, 0, `${name}: ${msg}`, { cause });
-      this.emitEnd(method, attempt, startedAtMs, 0, wrapped);
+      this.emitEnd(method, attempt, startedAtMs, 0, wrapped, requestId);
       throw wrapped;
     }
 
@@ -402,7 +424,7 @@ export class HTTPPipelineBridge implements PipelineBridge {
           ? (((parsed as { error?: { message?: string } }).error?.message) ?? response.statusText)
           : response.statusText;
       const wrapped = new BridgeRpcError(method, response.status, msg, { body: parsed });
-      this.emitEnd(method, attempt, startedAtMs, response.status, wrapped);
+      this.emitEnd(method, attempt, startedAtMs, response.status, wrapped, requestId);
       throw wrapped;
     }
 
@@ -413,10 +435,10 @@ export class HTTPPipelineBridge implements PipelineBridge {
       const wrapped = new BridgeRpcError(method, response.status, 'invalid JSON in response', {
         cause: err,
       });
-      this.emitEnd(method, attempt, startedAtMs, response.status, wrapped);
+      this.emitEnd(method, attempt, startedAtMs, response.status, wrapped, requestId);
       throw wrapped;
     }
-    this.emitEnd(method, attempt, startedAtMs, response.status, undefined);
+    this.emitEnd(method, attempt, startedAtMs, response.status, undefined, requestId);
     // The wire format wraps the return value in `{ result }`. `undefined`
     // returns (void methods) round-trip as missing-key, which `as R` casts
     // to `undefined` — fine for the spike.
@@ -429,6 +451,7 @@ export class HTTPPipelineBridge implements PipelineBridge {
     startedAtMs: number,
     status: number | undefined,
     error: BridgeRpcError | undefined,
+    requestId?: string,
   ): void {
     if (!this.onRequestEnd) return;
     const exhausted = attempt >= this.retryAttempts;
@@ -444,6 +467,7 @@ export class HTTPPipelineBridge implements PipelineBridge {
         error,
         willRetry,
         ...(retriesExhausted ? { retriesExhausted } : {}),
+        ...(requestId !== undefined ? { requestId } : {}),
       },
       'onRequestEnd',
     );

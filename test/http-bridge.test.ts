@@ -61,6 +61,7 @@ async function startHarness(): Promise<Harness> {
       headers: {
         'content-type': req.header('content-type'),
         'x-service-auth': req.header('x-service-auth'),
+        'x-request-id': req.header('x-request-id'),
       },
       rawBody,
     };
@@ -648,5 +649,93 @@ describe('HTTPPipelineBridge — retriesExhausted flag', () => {
     await bridge.getRun('r-1');
     expect(endEvents).toHaveLength(1);
     expect(endEvents[0]?.retriesExhausted).toBeFalsy();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// X-Request-Id stamping via requestIdFactory
+// ---------------------------------------------------------------------------
+
+describe('HTTPPipelineBridge — requestIdFactory', () => {
+  let harness: Harness;
+  beforeEach(async () => {
+    harness = await startHarness();
+  });
+  afterEach(async () => {
+    await harness.close();
+  });
+
+  test('stamps X-Request-Id header on outbound fetch when factory is set', async () => {
+    harness.on('getRun', () => ({ body: { result: { runId: 'r-1' } } }));
+    const bridge = new HTTPPipelineBridge({
+      workerBaseUrl: harness.baseUrl,
+      timeoutMs: 2000,
+      requestIdFactory: () => 'test-req-id-001',
+    });
+    await bridge.getRun('r-1');
+    expect(harness.recorded[0]?.headers['x-request-id']).toBe('test-req-id-001');
+  });
+
+  test('surfaces requestId in BridgeRequestStartEvent', async () => {
+    harness.on('getRun', () => ({ body: { result: { runId: 'r-1' } } }));
+    const startEvents: import('../src/http-bridge').BridgeRequestStartEvent[] = [];
+    const bridge = new HTTPPipelineBridge({
+      workerBaseUrl: harness.baseUrl,
+      timeoutMs: 2000,
+      requestIdFactory: () => 'test-req-id-002',
+      onRequestStart: (e) => startEvents.push(e),
+    });
+    await bridge.getRun('r-1');
+    expect(startEvents[0]?.requestId).toBe('test-req-id-002');
+  });
+
+  test('surfaces same requestId in BridgeRequestEndEvent on success', async () => {
+    harness.on('getRun', () => ({ body: { result: { runId: 'r-1' } } }));
+    const endEvents: import('../src/http-bridge').BridgeRequestEndEvent[] = [];
+    const bridge = new HTTPPipelineBridge({
+      workerBaseUrl: harness.baseUrl,
+      timeoutMs: 2000,
+      requestIdFactory: () => 'test-req-id-003',
+      onRequestEnd: (e) => endEvents.push(e),
+    });
+    await bridge.getRun('r-1');
+    expect(endEvents[0]?.requestId).toBe('test-req-id-003');
+  });
+
+  test('reuses the same requestId across all retry attempts', async () => {
+    let calls = 0;
+    harness.on('getRun', () => {
+      calls++;
+      return calls < 3 ? { status: 503, body: { error: { message: 'overload' } } } : { body: { result: { runId: 'r-ok' } } };
+    });
+    const endEvents: import('../src/http-bridge').BridgeRequestEndEvent[] = [];
+    const bridge = new HTTPPipelineBridge({
+      workerBaseUrl: harness.baseUrl,
+      timeoutMs: 2000,
+      retry: { attempts: 3, backoffMs: 1 },
+      requestIdFactory: () => 'stable-id-across-retries',
+      onRequestEnd: (e) => endEvents.push(e),
+    });
+    await bridge.getRun('r-1');
+    expect(endEvents).toHaveLength(3);
+    expect(endEvents.every((e) => e.requestId === 'stable-id-across-retries')).toBe(true);
+    // All 3 fetch calls should carry the same header
+    expect(harness.recorded.every((r) => r.headers['x-request-id'] === 'stable-id-across-retries')).toBe(true);
+  });
+
+  test('no X-Request-Id header and no requestId in events when factory is omitted', async () => {
+    harness.on('getRun', () => ({ body: { result: { runId: 'r-1' } } }));
+    const startEvents: import('../src/http-bridge').BridgeRequestStartEvent[] = [];
+    const endEvents: import('../src/http-bridge').BridgeRequestEndEvent[] = [];
+    const bridge = new HTTPPipelineBridge({
+      workerBaseUrl: harness.baseUrl,
+      timeoutMs: 2000,
+      onRequestStart: (e) => startEvents.push(e),
+      onRequestEnd: (e) => endEvents.push(e),
+    });
+    await bridge.getRun('r-1');
+    expect(harness.recorded[0]?.headers['x-request-id']).toBeUndefined();
+    expect(startEvents[0]?.requestId).toBeUndefined();
+    expect(endEvents[0]?.requestId).toBeUndefined();
   });
 });
