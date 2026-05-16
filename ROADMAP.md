@@ -80,8 +80,11 @@ First tagged release. Ships the complete wire:
 | wave15-g | `6a56748` | feat: add getDLQ presence route to worker-router |
 | wave15-h | `f7088ae` | docs: add docs/wire-v1.md versioned wire format spec |
 | wave15-i | `3688879` | chore: bump version to 0.2.1; tag v0.2.1 |
+| wave16-a | `54b411d` | docs: v0.2.1 backlog sync — CHANGELOG, ROADMAP, CONSTITUTION |
+| wave16-b | `6f05bc3` | test: fill branch coverage gaps — error paths + optional branches |
+| wave16-c | `8eb5df4` | test: cover remaining DISPATCH lambdas + inspector proxy methods |
 
-Current HEAD: `3688879`
+Current HEAD: `8eb5df4`
 
 ## Near-term queue (pre-v1.0)
 

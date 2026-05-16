@@ -119,7 +119,7 @@ depend on them.
 **Phase R5 complete (wave15).** v0.2.1 tagged and pushed. CHANGELOG added,
 DC peer bumped to v0.19.7, service-runtime peer bumped to v0.1.6, mirror
 types reclassified STABLE, e2e contract test added, getDLQ presence route
-added, wire-v1.md spec written. Library is at v0.2.1 with 111 tests across
+added, wire-v1.md spec written. Library is at v0.2.1 with 135 tests across
 5 suites. Phase R2 (bridge-types mirror graduation) is blocked on
 `distributed-core` re-exporting the mirror types (DC #145).
 
