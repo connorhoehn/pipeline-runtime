@@ -763,3 +763,61 @@ describe('HTTPPipelineBridge — requestIdFactory', () => {
     expect(endEvents[0]?.requestId).toBeUndefined();
   });
 });
+
+describe('HTTPPipelineBridge — constructor guard (no fetch)', () => {
+  it('throws when globalThis.fetch is unavailable and opts.fetch is omitted', () => {
+    const original = (globalThis as Record<string, unknown>).fetch;
+    delete (globalThis as Record<string, unknown>).fetch;
+    try {
+      expect(
+        () => new HTTPPipelineBridge({ workerBaseUrl: 'http://worker:9999' }),
+      ).toThrow('no fetch implementation available');
+    } finally {
+      (globalThis as Record<string, unknown>).fetch = original;
+    }
+  });
+});
+
+describe('HTTPPipelineBridge — JSON parse failure paths', () => {
+  let server: http.Server;
+  let baseUrl: string;
+
+  afterEach(async () => {
+    if (server) await new Promise<void>((r) => server.close(() => r()));
+  });
+
+  async function startRawServer(
+    handler: (req: import('http').IncomingMessage, res: import('http').ServerResponse) => void,
+  ): Promise<string> {
+    server = http.createServer(handler);
+    return new Promise((resolve) => {
+      server.listen(0, '127.0.0.1', () => {
+        const { port } = server.address() as AddressInfo;
+        resolve(`http://127.0.0.1:${port}`);
+      });
+    });
+  }
+
+  it('falls back to statusText when non-2xx body is not valid JSON', async () => {
+    baseUrl = await startRawServer((_req, res) => {
+      res.writeHead(503, { 'Content-Type': 'text/plain' });
+      res.end('Service Unavailable');
+    });
+    const bridge = new HTTPPipelineBridge({ workerBaseUrl: baseUrl });
+    const err = await bridge.getRun('r-1').catch((e) => e);
+    expect(err).toBeInstanceOf(BridgeRpcError);
+    expect((err as BridgeRpcError).status).toBe(503);
+    expect((err as BridgeRpcError).message).toContain('Service Unavailable');
+  });
+
+  it('throws BridgeRpcError("invalid JSON in response") when 2xx body is not valid JSON', async () => {
+    baseUrl = await startRawServer((_req, res) => {
+      res.writeHead(200, { 'Content-Type': 'text/plain' });
+      res.end('not-json-at-all');
+    });
+    const bridge = new HTTPPipelineBridge({ workerBaseUrl: baseUrl });
+    const err = await bridge.getRun('r-1').catch((e) => e);
+    expect(err).toBeInstanceOf(BridgeRpcError);
+    expect((err as BridgeRpcError).message).toContain('invalid JSON in response');
+  });
+});

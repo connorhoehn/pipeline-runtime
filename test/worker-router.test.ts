@@ -674,4 +674,53 @@ describe('createWorkerRouter — getDLQ route', () => {
     expect(res.status).toBe(200);
     expect(res.body.result).toEqual({});
   });
+
+  it('returns 500 and fires onRequestEnd with error when getDLQ throws', async () => {
+    const bridge = makeFakeBridge();
+    (bridge as any).getDLQ = jest.fn(() => { throw new Error('dlq exploded'); });
+    const endEvents: import('../src/worker-router').WorkerRequestEndEvent[] = [];
+    const app = makeApp(bridge, { onRequestEnd: (e) => endEvents.push(e) });
+
+    const res = await request(app)
+      .post('/internal/pipeline/getDLQ')
+      .send({});
+
+    expect(res.status).toBe(500);
+    expect(res.body.error.message).toBe('dlq exploded');
+    expect(endEvents[0]?.status).toBe(500);
+    expect(endEvents[0]?.error).toBeInstanceOf(Error);
+  });
+});
+
+describe('createWorkerRouter — inspector branch coverage', () => {
+  it('returns 501 when the requested inspector verb is not a function on the inspector object', async () => {
+    const bridge = makeFakeBridge();
+    (bridge as any).getInspector = () => ({ paginatePending: 'not-a-function' });
+    const app = makeApp(bridge);
+
+    const res = await request(app)
+      .post('/internal/pipeline/inspector.paginatePending')
+      .send({ args: [{}] });
+
+    expect(res.status).toBe(501);
+    expect(res.body.error.message).toContain('inspector does not implement paginatePending');
+  });
+
+  it('returns 500 and fires onRequestEnd with error when inspector verb throws', async () => {
+    const bridge = makeFakeBridge();
+    (bridge as any).getInspector = () => ({
+      paginatePending: () => { throw new Error('inspector exploded'); },
+    });
+    const endEvents: import('../src/worker-router').WorkerRequestEndEvent[] = [];
+    const app = makeApp(bridge, { onRequestEnd: (e) => endEvents.push(e) });
+
+    const res = await request(app)
+      .post('/internal/pipeline/inspector.paginatePending')
+      .send({ args: [{}] });
+
+    expect(res.status).toBe(500);
+    expect(res.body.error.message).toBe('inspector exploded');
+    expect(endEvents[0]?.status).toBe(500);
+    expect(endEvents[0]?.error).toBeInstanceOf(Error);
+  });
 });

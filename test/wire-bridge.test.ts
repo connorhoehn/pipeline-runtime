@@ -214,3 +214,32 @@ describe('wirePipelineBridge — composite wave14 smoke test', () => {
     await new Promise<void>((res) => server.close(() => res()));
   });
 });
+
+describe('wirePipelineBridge — process.env fallback (opts.env omitted)', () => {
+  it('uses process.env when opts.env is not supplied', () => {
+    const saved = process.env.PIPELINE_WORKER_URL;
+    delete process.env.PIPELINE_WORKER_URL;
+    try {
+      const result = wirePipelineBridge({
+        log: makeLogger(),
+        inProcessBootstrap: async () => ({ bridge: makeFakeBridge(), shutdown: async () => {} }),
+        // env deliberately omitted — must fall back to process.env
+      });
+      expect(result.mode).toBe('in-process');
+    } finally {
+      if (saved !== undefined) process.env.PIPELINE_WORKER_URL = saved;
+    }
+  });
+});
+
+describe('wirePipelineBridge — shutdown null guard (bootstrap failure)', () => {
+  it('shutdown() resolves safely when bootstrap threw before resolvedShutdown was assigned', async () => {
+    const result = wirePipelineBridge({
+      log: makeLogger(),
+      env: {},
+      inProcessBootstrap: async () => { throw new Error('boot failed'); },
+    });
+    await result.ready; // null — bootstrap failed, resolvedShutdown never set
+    await expect(result.shutdown()).resolves.toBeUndefined();
+  });
+});
