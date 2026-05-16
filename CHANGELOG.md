@@ -1,0 +1,68 @@
+# Changelog
+
+All notable changes to `@connorhoehn/pipeline-runtime` are documented here.
+
+Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+Versions follow [Semantic Versioning](https://semver.org/).
+
+---
+
+## [Unreleased]
+
+---
+
+## [0.2.0] — 2026-05-16
+
+Nine features and one deprecation shipped since v0.1.0 (wave14).
+
+### Added
+
+- **`WorkerRouterOptions.timeoutMs`** — configurable per-RPC deadline (ms). When set, any bridge call that does not resolve within the window is aborted with a `504` response and a `TimeoutError`. `onRequestEnd` receives `status=504` and the error. Omitting preserves the previous no-timeout behavior. (commit `1980772`)
+
+- **`WorkerRequestStartEvent.requestId` / `WorkerRequestEndEvent.requestId`** — `createWorkerRouter` now reads the inbound `X-Request-Id` header (when present), echoes it in the response, and surfaces it in both hook events. Enables distributed trace correlation across `platform-api` → `pipeline-worker` without custom middleware. (commit `8ede29c`)
+
+- **Structured pino logging in `createWorkerRouter`** — when `WorkerRouterOptions.log` (pino `Logger`) is supplied, the router emits `debug` at RPC start, `info` on 200, and `warn` on error/timeout. Fields: `method`, `kind`, `requestId`, `durationMs`, `status`. Previously `log` was wired only to the auth middleware. (commit `8d374f8`)
+
+- **`BridgeRequestEndEvent.retriesExhausted`** — boolean flag set to `true` on `onRequestEnd` when all configured retries were consumed before a success. Distinguishes "retry budget exhausted" from "non-retryable error on attempt 1" without the consumer having to inspect `attempt` counts. Absent on success or single-attempt failures. (commit `d39a6ea`)
+
+- **`HTTPPipelineBridgeOptions.requestIdFactory`** — optional `() => string` factory called once per logical RPC call (before any retry). The returned value is stamped as `X-Request-Id` on every outbound fetch attempt and surfaced as `requestId` in `BridgeRequestStartEvent` and `BridgeRequestEndEvent`. Completes the end-to-end tracing loop with the worker-router echo. (commit `ac3a8d7`)
+
+- **`BridgeRpcError.toJSON()`** — structured loggers (`pino`, `winston`, `JSON.stringify`) now capture the full error shape: `{ name, message, status, method, body }`. Previously `JSON.stringify(err)` produced `{}` because `Error` subclasses have no enumerable own properties. (commit `44cb13c`)
+
+- **`BridgeRetryOptions.maxDelayMs`** — clamps the exponential backoff ceiling. Without a cap, `{ attempts: 10, backoffMs: 50 }` yields up to 12.8 s before the final retry. With `maxDelayMs: 2000` the delay saturates at 2 s. Omitting preserves existing uncapped behavior. (commit `6a54d0e`)
+
+- **`BridgeRetryOptions.jitter`** — when `true`, applies full jitter: `delay = Math.random() * clampedBaseDelay`. Spreads retry storms across replicas so a recovering pipeline-worker is not hit by all clients simultaneously. Default `false` (deterministic backoff). Composes with `maxDelayMs`. (commit `b52c4ef`)
+
+### Deprecated
+
+- **`setPipelineBridge` / `getPipelineBridge`** — both singleton accessors are now marked `@deprecated` via JSDoc. IDEs and TypeScript builds will surface deprecation warnings on call sites. Migration: use `wirePipelineBridge()` or pass the bridge explicitly to your route handlers. Removal is scheduled for v2. (commit `984e3df`)
+
+### Internal
+
+- Bumped `distributed-core` peer from v0.19.1 → v0.19.4 (waves 9-a, 10-c, 13-c).
+- Pinned `@connorhoehn/service-runtime` to `#v0.1.1` (replaced wildcard).
+- Standardized TypeScript to `~5.6.3`.
+- Installed ESLint v9 + vitest-ban rule (prevents accidental `it.only` / `describe.only` in CI).
+- Test suite grown from 75 to 106 tests across 4 suites.
+
+---
+
+## [0.1.0] — 2026-05-?? (wave8-a baseline)
+
+Initial release. Ships the complete wire between `platform-api` and `pipeline-worker`.
+
+### Added
+
+- **`PipelineBridge`** interface — 16-method contract covering `trigger`, run lifecycle, approvals, paused-context patches, inspector, DLQ, dashboard, and metrics.
+- **`HTTPPipelineBridge`** — client half; serializes args to `{ args: [...] }`, POSTs `/internal/pipeline/<method>`, returns `result` or throws `BridgeRpcError`.
+- **`createWorkerRouter`** — server half; Express `Router` mounting all 16 `PipelineBridge` methods plus 6 `QueueInspector` sub-routes at `/internal/pipeline/`.
+- **`wirePipelineBridge`** — env-var-gated selector: `PIPELINE_WORKER_URL` set → HTTP client; unset → caller's `inProcessBootstrap` callback; neither → `mode: 'unwired'`.
+- **HMAC signing** via `@connorhoehn/service-runtime`'s `signEnvelope` / `verifyEnvelope`. Opt-in via `signOpts` / `verifyOpts`.
+- **`onRequestStart` / `onRequestEnd` hooks** on both `HTTPPipelineBridge` and `createWorkerRouter`. Consumers attach OpenTelemetry, prom-client, or structured logging without this package taking a hard dep on instrumentation.
+- **`BridgeRpcError`** — typed error with `.status`, `.method`, and optional `.body`. Thrown on any non-2xx response, network error, or timeout.
+- **`BridgeRetryOptions`** — opt-in retry policy: `attempts`, `backoffMs`, `shouldRetry` predicate. Retries on network/timeout and `502`/`503`/`504`; never on `4xx`.
+- **`setPipelineBridge` / `getPipelineBridge`** — legacy singleton accessors for in-place migration. New consumers should use `wirePipelineBridge` instead.
+
+[Unreleased]: https://github.com/connorhoehn/pipeline-runtime/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/connorhoehn/pipeline-runtime/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/connorhoehn/pipeline-runtime/releases/tag/v0.1.0
