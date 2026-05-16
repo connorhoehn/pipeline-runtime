@@ -549,3 +549,86 @@ describe('worker-router per-RPC timeout', () => {
     expect(endEvents[0]?.error?.message).toMatch(/timed out/i);
   }, 5000);
 });
+
+// ─── Layer 6: structured pino logging ────────────────────────────────
+
+function makeMockLogger() {
+  const calls: Array<{ level: string; fields: Record<string, unknown>; msg: string }> = [];
+  const make = (level: string) =>
+    (fields: Record<string, unknown>, msg: string) => calls.push({ level, fields, msg });
+  return {
+    debug: make('debug'),
+    info: make('info'),
+    warn: make('warn'),
+    error: make('error'),
+    calls,
+  };
+}
+
+describe('createWorkerRouter — structured logging', () => {
+  it('emits debug at start and info on successful RPC', async () => {
+    const bridge = makeFakeBridge();
+    bridge.setReturn('trigger', { runId: 'r-log1' });
+    const log = makeMockLogger();
+    const app = makeApp(bridge, { log: log as never });
+
+    const res = await request(app)
+      .post('/internal/pipeline/trigger')
+      .send({ args: [{ pipelineId: 'p1', triggeredBy: { userId: 'u1' } }] });
+
+    expect(res.status).toBe(200);
+    const debugCall = log.calls.find((c) => c.level === 'debug' && c.msg === 'rpc start');
+    expect(debugCall).toBeDefined();
+    expect(debugCall?.fields.method).toBe('trigger');
+    const infoCall = log.calls.find((c) => c.level === 'info' && c.msg === 'rpc ok');
+    expect(infoCall).toBeDefined();
+    expect(infoCall?.fields.status).toBe(200);
+  });
+
+  it('emits warn on bridge error (500)', async () => {
+    const bridge = makeFakeBridge();
+    bridge.trigger = async () => {
+      throw new Error('executor exploded');
+    };
+    const log = makeMockLogger();
+    const app = makeApp(bridge, { log: log as never });
+
+    const res = await request(app)
+      .post('/internal/pipeline/trigger')
+      .send({ args: [{ pipelineId: 'p1', triggeredBy: { userId: 'u1' } }] });
+
+    expect(res.status).toBe(500);
+    const warnCall = log.calls.find((c) => c.level === 'warn' && c.msg === 'rpc error');
+    expect(warnCall).toBeDefined();
+    expect(warnCall?.fields.status).toBe(500);
+    expect(warnCall?.fields.err).toMatch(/executor exploded/);
+  });
+
+  it('emits warn on timeout (504)', async () => {
+    const bridge = makeFakeBridge();
+    bridge.trigger = () => new Promise(() => {});
+    const log = makeMockLogger();
+    const app = makeApp(bridge, { log: log as never, timeoutMs: 50 });
+
+    const res = await request(app)
+      .post('/internal/pipeline/trigger')
+      .send({ args: [{ pipelineId: 'p1', triggeredBy: { userId: 'u1' } }] });
+
+    expect(res.status).toBe(504);
+    const warnCall = log.calls.find((c) => c.level === 'warn');
+    expect(warnCall).toBeDefined();
+    expect(warnCall?.fields.status).toBe(504);
+  }, 5000);
+
+  it('does not crash when no logger is supplied', async () => {
+    const bridge = makeFakeBridge();
+    bridge.setReturn('trigger', { runId: 'r-nolog' });
+    const app = makeApp(bridge); // no log option
+
+    const res = await request(app)
+      .post('/internal/pipeline/trigger')
+      .send({ args: [{ pipelineId: 'p1', triggeredBy: { userId: 'u1' } }] });
+
+    expect(res.status).toBe(200);
+  });
+});

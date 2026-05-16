@@ -81,6 +81,12 @@ export interface WorkerRouterOptions {
     allowedServices: string[];
     toleranceSec?: number;
   };
+  /**
+   * Optional pino logger. When supplied, the router emits a `debug` line at
+   * RPC start, an `info` line on success, and a `warn` line on error or
+   * timeout. Log fields: `method`, `kind`, `requestId` (when present),
+   * `durationMs`, `status`.
+   */
   log?: Logger;
   /**
    * Observability hook fired at the start of every dispatched RPC (after
@@ -258,20 +264,21 @@ export function createWorkerRouter(
         res.status(status).json({
           error: { message: `bridge does not implement ${methodName}` },
         });
-        emitWorkerEnd(onEnd, methodName, 'rpc', startedAtMs, status, undefined, requestId);
+        emitWorkerEnd(onEnd, methodName, 'rpc', startedAtMs, status, undefined, requestId, log);
         return;
       }
+      log?.debug({ method: methodName, kind: 'rpc', requestId }, 'rpc start');
       safeInvokeWorker(onStart, { method: methodName, kind: 'rpc', startedAtMs, requestId });
       const args = parseArgs(req);
       try {
         const result = await raceWithTimeout(entry.call(bridge, args), timeoutMs);
         res.json({ result });
-        emitWorkerEnd(onEnd, methodName, 'rpc', startedAtMs, 200, undefined, requestId);
+        emitWorkerEnd(onEnd, methodName, 'rpc', startedAtMs, 200, undefined, requestId, log);
       } catch (err) {
         const status = err instanceof TimeoutError ? 504 : 500;
         const message = err instanceof Error ? err.message : String(err);
         res.status(status).json({ error: { message } });
-        emitWorkerEnd(onEnd, methodName, 'rpc', startedAtMs, status, err, requestId);
+        emitWorkerEnd(onEnd, methodName, 'rpc', startedAtMs, status, err, requestId, log);
       }
     });
   }
@@ -288,7 +295,7 @@ export function createWorkerRouter(
         res.status(status).json({
           error: { message: `bridge does not implement getInspector` },
         });
-        emitWorkerEnd(onEnd, methodName, 'inspector', startedAtMs, status, undefined, requestId);
+        emitWorkerEnd(onEnd, methodName, 'inspector', startedAtMs, status, undefined, requestId, log);
         return;
       }
       const inspector = bridge.getInspector() as unknown as Record<
@@ -301,20 +308,21 @@ export function createWorkerRouter(
         res.status(status).json({
           error: { message: `inspector does not implement ${verb}` },
         });
-        emitWorkerEnd(onEnd, methodName, 'inspector', startedAtMs, status, undefined, requestId);
+        emitWorkerEnd(onEnd, methodName, 'inspector', startedAtMs, status, undefined, requestId, log);
         return;
       }
+      log?.debug({ method: methodName, kind: 'inspector', requestId }, 'rpc start');
       safeInvokeWorker(onStart, { method: methodName, kind: 'inspector', startedAtMs, requestId });
       const args = parseArgs(req);
       try {
         const result = await raceWithTimeout(fn(args[0]) as Promise<unknown>, timeoutMs);
         res.json({ result });
-        emitWorkerEnd(onEnd, methodName, 'inspector', startedAtMs, 200, undefined, requestId);
+        emitWorkerEnd(onEnd, methodName, 'inspector', startedAtMs, 200, undefined, requestId, log);
       } catch (err) {
         const status = err instanceof TimeoutError ? 504 : 500;
         const message = err instanceof Error ? err.message : String(err);
         res.status(status).json({ error: { message } });
-        emitWorkerEnd(onEnd, methodName, 'inspector', startedAtMs, status, err, requestId);
+        emitWorkerEnd(onEnd, methodName, 'inspector', startedAtMs, status, err, requestId, log);
       }
     });
   }
@@ -367,12 +375,21 @@ function emitWorkerEnd(
   status: number,
   err: unknown,
   requestId?: string,
+  log?: Logger,
 ): void {
+  const durationMs = Date.now() - startedAtMs;
+  const logFields = { method, kind, requestId, durationMs, status };
+  if (status >= 400) {
+    const errMsg = err instanceof Error ? err.message : undefined;
+    log?.warn({ ...logFields, err: errMsg }, 'rpc error');
+  } else {
+    log?.info(logFields, 'rpc ok');
+  }
   if (!cb) return;
   const event: WorkerRequestEndEvent = {
     method,
     kind,
-    durationMs: Date.now() - startedAtMs,
+    durationMs,
     status,
     error: err instanceof Error ? err : undefined,
     ...(requestId !== undefined ? { requestId } : {}),
