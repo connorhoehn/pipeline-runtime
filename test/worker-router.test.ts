@@ -487,3 +487,65 @@ describe('worker-router X-Request-Id propagation', () => {
     }
   });
 });
+
+// ─── Layer 5: per-RPC timeout ────────────────────────────────────────
+
+describe('worker-router per-RPC timeout', () => {
+  it('responds 504 when the bridge call exceeds timeoutMs', async () => {
+    const bridge = makeFakeBridge();
+    // Bridge that never resolves
+    bridge.trigger = () => new Promise(() => {});
+    const app = makeApp(bridge, { timeoutMs: 50 });
+
+    const res = await request(app)
+      .post('/internal/pipeline/trigger')
+      .send({ args: [{ pipelineId: 'p1', triggeredBy: { userId: 'u1' } }] });
+
+    expect(res.status).toBe(504);
+    expect(res.body.error.message).toMatch(/timed out/i);
+  }, 5000);
+
+  it('responds 200 when the bridge call resolves within timeoutMs', async () => {
+    const bridge = makeFakeBridge();
+    bridge.setReturn('trigger', { runId: 'r-fast' });
+    const app = makeApp(bridge, { timeoutMs: 2000 });
+
+    const res = await request(app)
+      .post('/internal/pipeline/trigger')
+      .send({ args: [{ pipelineId: 'p1', triggeredBy: { userId: 'u1' } }] });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ result: { runId: 'r-fast' } });
+  });
+
+  it('does not time out when timeoutMs is omitted', async () => {
+    // A bridge that resolves after a short delay but within any reasonable test timeout
+    const bridge = makeFakeBridge();
+    bridge.getRun = () => new Promise((resolve) => setTimeout(() => resolve(null as never), 80));
+    const app = makeApp(bridge); // no timeoutMs
+
+    const res = await request(app)
+      .post('/internal/pipeline/getRun')
+      .send({ args: ['r-slow'] });
+
+    expect(res.status).toBe(200);
+  }, 5000);
+
+  it('fires onRequestEnd with status 504 and an Error on timeout', async () => {
+    const bridge = makeFakeBridge();
+    bridge.trigger = () => new Promise(() => {});
+    const endEvents: import('../src/worker-router').WorkerRequestEndEvent[] = [];
+    const app = makeApp(bridge, {
+      timeoutMs: 50,
+      onRequestEnd: (e) => endEvents.push(e),
+    });
+
+    await request(app)
+      .post('/internal/pipeline/trigger')
+      .send({ args: [{ pipelineId: 'p1', triggeredBy: { userId: 'u1' } }] });
+
+    expect(endEvents[0]?.status).toBe(504);
+    expect(endEvents[0]?.error).toBeInstanceOf(Error);
+    expect(endEvents[0]?.error?.message).toMatch(/timed out/i);
+  }, 5000);
+});

@@ -96,6 +96,16 @@ export interface WorkerRouterOptions {
    * @stable — additive opt-in.
    */
   onRequestEnd?: (event: WorkerRequestEndEvent) => void;
+  /**
+   * Per-RPC deadline in milliseconds. When set, any bridge call that does not
+   * resolve within this window is aborted with a 504 response and a
+   * `TimeoutError`. When omitted (default), no timeout is applied.
+   *
+   * Recommended production value: 30_000 (30 s).
+   *
+   * @stable — additive opt-in.
+   */
+  timeoutMs?: number;
 }
 
 interface RpcRequestBody {
@@ -231,6 +241,7 @@ export function createWorkerRouter(
   const log = opts.log;
   const onStart = opts.onRequestStart;
   const onEnd = opts.onRequestEnd;
+  const timeoutMs = opts.timeoutMs;
 
   if (opts.verifyOpts) {
     router.use(authMiddleware(opts.verifyOpts, log));
@@ -253,11 +264,11 @@ export function createWorkerRouter(
       safeInvokeWorker(onStart, { method: methodName, kind: 'rpc', startedAtMs, requestId });
       const args = parseArgs(req);
       try {
-        const result = await entry.call(bridge, args);
+        const result = await raceWithTimeout(entry.call(bridge, args), timeoutMs);
         res.json({ result });
         emitWorkerEnd(onEnd, methodName, 'rpc', startedAtMs, 200, undefined, requestId);
       } catch (err) {
-        const status = 500;
+        const status = err instanceof TimeoutError ? 504 : 500;
         const message = err instanceof Error ? err.message : String(err);
         res.status(status).json({ error: { message } });
         emitWorkerEnd(onEnd, methodName, 'rpc', startedAtMs, status, err, requestId);
@@ -296,11 +307,11 @@ export function createWorkerRouter(
       safeInvokeWorker(onStart, { method: methodName, kind: 'inspector', startedAtMs, requestId });
       const args = parseArgs(req);
       try {
-        const result = await fn(args[0]);
+        const result = await raceWithTimeout(fn(args[0]) as Promise<unknown>, timeoutMs);
         res.json({ result });
         emitWorkerEnd(onEnd, methodName, 'inspector', startedAtMs, 200, undefined, requestId);
       } catch (err) {
-        const status = 500;
+        const status = err instanceof TimeoutError ? 504 : 500;
         const message = err instanceof Error ? err.message : String(err);
         res.status(status).json({ error: { message } });
         emitWorkerEnd(onEnd, methodName, 'inspector', startedAtMs, status, err, requestId);
@@ -309,6 +320,23 @@ export function createWorkerRouter(
   }
 
   return router;
+}
+
+class TimeoutError extends Error {
+  constructor(ms: number) {
+    super(`bridge RPC timed out after ${ms}ms`);
+    this.name = 'TimeoutError';
+  }
+}
+
+function raceWithTimeout<T>(promise: Promise<T>, ms: number | undefined): Promise<T> {
+  if (ms === undefined) return promise;
+  return Promise.race([
+    promise,
+    new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new TimeoutError(ms)), ms).unref(),
+    ),
+  ]);
 }
 
 function safeInvokeWorker(
