@@ -86,8 +86,10 @@ First tagged release. Ships the complete wire:
 | wave17-a | `c027563` | test: cover remaining ternary branches + hook-throw catch paths |
 | wave17-b | `21093a9` | test+docs: close 3 remaining http-bridge.ts branch gaps + wave17 doc sync |
 | wave18-a | `d8e05e9` | feat: Phase R2 complete — remove ContextPatch/PatchResult/JsonPatchOperation local mirrors; re-export from DC |
+| wave18-b | `819ec52` | docs: update ROADMAP with wave18-a SHA |
+| wave18-c | *(this commit)* | docs: wave18 backlog sync — fix stale CONSTITUTION mirror note + ROADMAP HEAD |
 
-Current HEAD: `d8e05e9`
+Current HEAD: *(wave18-c)*
 
 ## Near-term queue (pre-v1.0)
 

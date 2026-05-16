@@ -69,13 +69,11 @@ agents. Breaking changes require a blocker first.
 `InProcessBootstrap`, `ContextPatch`, `PatchResult`, `JsonPatchOperation`,
 `BusEvent`, `PipelineRunSnapshot`, `PendingApprovalRow`.
 
-Note: `ContextPatch`, `PatchResult`, `JsonPatchOperation`, `BusEvent`,
-`PipelineRunSnapshot`, and `PendingApprovalRow` are currently re-declared as
-local mirrors in `src/bridge-types.ts` because `distributed-core` v0.19.7 has
-not yet re-exported them from its main index. Once the DC pin advances to a
-release that re-exports them, switch to direct imports (Phase R2). The local
-mirror shapes are STABLE — pipeline-worker and platform-api may import and
-depend on them.
+Note: `ContextPatch`, `PatchResult`, and `JsonPatchOperation` are imported
+directly from `distributed-core/applications/pipeline` (Phase R2 complete,
+wave18-a). `BusEvent`, `PipelineRunSnapshot`, and `PendingApprovalRow` are
+imported from their respective DC sub-paths. No local mirrors remain in
+`src/bridge-types.ts`.
 
 **INTERNAL (subject to change without major bump):**
 - `setPipelineBridge`, `getPipelineBridge` — singleton accessors, slated for
@@ -142,17 +140,8 @@ these. Each item must satisfy the "Good-enhancement criteria" below.
 - ~~Structured pino logging for worker-router dispatch~~ ✅ commit 8d374f8
 - ~~HTTPPipelineBridge requestIdFactory (client-side X-Request-Id)~~ ✅ commit ac3a8d7
 
-**Open:**
-
-1. **Graduate bridge-types mirrors** (~30 LOC change). `ContextPatch`,
-   `PatchResult`, `JsonPatchOperation` live as local mirrors in
-   `src/bridge-types.ts` because the pinned `distributed-core` tag (v0.19.4)
-   doesn't yet re-export them. Once the pin advances to a release that does,
-   switch to direct imports and remove the duplicates. This is a prerequisite
-   for a clean v1.0 surface.
-   **BLOCKED:** waiting for distributed-core to tag a release that re-exports
-   these types. Check `node_modules/distributed-core/dist/index.d.ts` for
-   `ContextPatch` export before filing; if present, proceed.
+**Completed (wave18-a):**
+- ~~Graduate bridge-types mirrors~~ ✅ commit d8e05e9 (hub#166) — `ContextPatch`, `PatchResult`, `JsonPatchOperation` local mirrors removed; now imported directly from `distributed-core/applications/pipeline`.
 
 **Completed (wave14, continued):**
 - ~~BridgeRpcError.toJSON()~~ ✅ commit 44cb13c (hub#124)
@@ -162,10 +151,6 @@ these. Each item must satisfy the "Good-enhancement criteria" below.
 **Scratched:**
 - ~~onModeSelected hook on wirePipelineBridge~~ — REDUNDANT. `WirePipelineBridgeResult.mode`
   is already synchronous; consumers can read it directly without a callback.
-
-**Remaining open work:**
-
-2. *(Renumbered)* **Graduate bridge-types mirrors (blocked — see item 1 above).**
 
 **Completed (wave14, continued):**
 - ~~BridgeRetryOptions.jitter for thundering-herd prevention~~ ✅ commit b52c4ef (hub#135)
