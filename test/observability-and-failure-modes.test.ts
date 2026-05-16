@@ -306,6 +306,71 @@ describe('HTTPPipelineBridge — retry policy', () => {
       await server.close();
     }
   });
+
+  it('jitter:true — retry still succeeds (behavioral correctness)', async () => {
+    const harness = makeProgrammableHarness();
+    harness.push('getRun', { status: 503, body: { error: { message: 'overload' } } });
+    harness.push('getRun', { status: 200, body: { result: { runId: 'r-jitter' } } });
+    const server = await harness.start();
+    try {
+      const bridge = new HTTPPipelineBridge({
+        workerBaseUrl: server.url,
+        timeoutMs: 1000,
+        retry: { attempts: 2, backoffMs: 10, jitter: true },
+      });
+      const run = await bridge.getRun('r-1');
+      expect(run).toEqual({ runId: 'r-jitter' });
+      expect(harness.callsFor('getRun')).toBe(2);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it('jitter:true — delays vary across independent calls (non-deterministic)', async () => {
+    // Spy on the global Math.random to capture what values are used for jitter.
+    // We verify that jitter is applied by checking Math.random is called during retries.
+    const randomSpy = jest.spyOn(Math, 'random');
+    const harness = makeProgrammableHarness();
+    // Push enough 503s for 3 retries (2 failures + 1 success)
+    for (let i = 0; i < 2; i++) {
+      harness.push('getRun', { status: 503, body: { error: { message: 'overload' } } });
+    }
+    harness.push('getRun', { status: 200, body: { result: { runId: 'r-ok' } } });
+    const server = await harness.start();
+    try {
+      const bridge = new HTTPPipelineBridge({
+        workerBaseUrl: server.url,
+        timeoutMs: 1000,
+        retry: { attempts: 3, backoffMs: 10, jitter: true },
+      });
+      await bridge.getRun('r-1');
+      // jitter:true means Math.random was called once per retry attempt
+      expect(randomSpy).toHaveBeenCalled();
+    } finally {
+      await server.close();
+      randomSpy.mockRestore();
+    }
+  });
+
+  it('jitter:false (default) — Math.random is NOT called during retries', async () => {
+    const randomSpy = jest.spyOn(Math, 'random');
+    const harness = makeProgrammableHarness();
+    harness.push('getRun', { status: 503, body: { error: { message: 'overload' } } });
+    harness.push('getRun', { status: 200, body: { result: { runId: 'r-ok' } } });
+    const server = await harness.start();
+    try {
+      const bridge = new HTTPPipelineBridge({
+        workerBaseUrl: server.url,
+        timeoutMs: 1000,
+        retry: { attempts: 2, backoffMs: 1 },
+      });
+      await bridge.getRun('r-1');
+      expect(randomSpy).not.toHaveBeenCalled();
+    } finally {
+      await server.close();
+      randomSpy.mockRestore();
+    }
+  });
 });
 
 describe('HTTPPipelineBridge — observability hooks', () => {

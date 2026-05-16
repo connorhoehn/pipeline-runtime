@@ -198,6 +198,14 @@ export interface BridgeRetryOptions {
    */
   maxDelayMs?: number;
   /**
+   * When `true`, applies full jitter to each retry delay:
+   * `delay = Math.random() * clampedDelay` instead of the deterministic
+   * `clampedDelay`. Spreads retry attempts across replicas to prevent
+   * thundering-herd storms when many clients hit the same transient error.
+   * Default `false` (deterministic backoff).
+   */
+  jitter?: boolean;
+  /**
    * Override the default retry predicate. Receives the error and returns
    * true to retry, false to give up immediately. Defaults to retrying on
    * network/timeout (status 0) and 5xx where status ∈ {502, 503, 504}.
@@ -313,6 +321,7 @@ export class HTTPPipelineBridge implements PipelineBridge {
   private readonly retryAttempts: number;
   private readonly retryBackoffMs: number;
   private readonly retryMaxDelayMs: number;
+  private readonly retryJitter: boolean;
   private readonly shouldRetry: (err: BridgeRpcError) => boolean;
   private readonly requestIdFactory?: () => string;
   private readonly onRequestStart?: (e: BridgeRequestStartEvent) => void;
@@ -343,6 +352,7 @@ export class HTTPPipelineBridge implements PipelineBridge {
     this.retryAttempts = retry?.attempts ?? 1;
     this.retryBackoffMs = retry?.backoffMs ?? DEFAULT_BACKOFF_MS;
     this.retryMaxDelayMs = retry?.maxDelayMs ?? Infinity;
+    this.retryJitter = retry?.jitter ?? false;
     this.shouldRetry = retry?.shouldRetry ?? defaultShouldRetry;
 
     this.requestIdFactory = opts.requestIdFactory;
@@ -377,11 +387,12 @@ export class HTTPPipelineBridge implements PipelineBridge {
         if (exhausted || !this.shouldRetry(err)) {
           throw err;
         }
-        // Exponential backoff capped by maxDelayMs (default: no cap).
-        const delay = Math.min(
+        // Exponential backoff capped by maxDelayMs; optionally jittered.
+        const base = Math.min(
           this.retryBackoffMs * Math.pow(2, attempt - 1),
           this.retryMaxDelayMs,
         );
+        const delay = this.retryJitter ? Math.random() * base : base;
         await sleep(delay);
       }
     }
