@@ -84,9 +84,9 @@ First tagged release. Ships the complete wire:
 | wave16-b | `6f05bc3` | test: fill branch coverage gaps — error paths + optional branches |
 | wave16-c | `8eb5df4` | test: cover remaining DISPATCH lambdas + inspector proxy methods |
 | wave17-a | `c027563` | test: cover remaining ternary branches + hook-throw catch paths |
-| wave17-b | `(this commit)` | test+docs: close 3 remaining http-bridge.ts branch gaps + wave17 doc sync |
+| wave17-b | `21093a9` | test+docs: close 3 remaining http-bridge.ts branch gaps + wave17 doc sync |
 
-Current HEAD: `(this commit)`
+Current HEAD: `21093a9`
 
 ## Near-term queue (pre-v1.0)
 
