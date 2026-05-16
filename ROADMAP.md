@@ -85,9 +85,9 @@ First tagged release. Ships the complete wire:
 | wave16-c | `8eb5df4` | test: cover remaining DISPATCH lambdas + inspector proxy methods |
 | wave17-a | `c027563` | test: cover remaining ternary branches + hook-throw catch paths |
 | wave17-b | `21093a9` | test+docs: close 3 remaining http-bridge.ts branch gaps + wave17 doc sync |
-| wave18-a | pending | feat: Phase R2 complete — remove ContextPatch/PatchResult/JsonPatchOperation local mirrors; re-export from DC |
+| wave18-a | `d8e05e9` | feat: Phase R2 complete — remove ContextPatch/PatchResult/JsonPatchOperation local mirrors; re-export from DC |
 
-Current HEAD: pending (wave18-a)
+Current HEAD: `d8e05e9`
 
 ## Near-term queue (pre-v1.0)
 
