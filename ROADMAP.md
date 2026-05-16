@@ -89,8 +89,10 @@ First tagged release. Ships the complete wire:
 | wave18-b | `819ec52` | docs: update ROADMAP with wave18-a SHA |
 | wave18-c | `cb718bf` | docs: wave18 backlog sync — fix stale CONSTITUTION mirror note + ROADMAP HEAD |
 | wave19-a | `aab6a62` | chore: bump service-runtime peer pin v0.1.6 → v0.1.14; migrate Logger imports; v0.2.3 |
+| wave19-b | `711dfec` | docs: wave19-a doc sync — ROADMAP + CONSTITUTION for v0.2.3 |
+| wave19-c | `3b6a68a` | docs(CLAUDE.md): fix stale deps section — v0.1.14 pin + Phase R2 complete note |
 
-Current HEAD: `aab6a62`
+Current HEAD: `3b6a68a`
 
 ## Near-term queue (pre-v1.0)
 
