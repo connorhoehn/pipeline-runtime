@@ -110,11 +110,12 @@ agents. Breaking changes require a blocker first.
 
 ## Current phase
 
-**Phase R1 — Agent context bootstrap.** CLAUDE.md, ROADMAP.md, and this
-file. No code changes. The library is at v0.1.0 with the full wire shipping
-(client, server, selector, HMAC, observability hooks, 75 tests).
+**Phase R4 complete (wave14).** All four R4 hardening items done plus two
+beyond-roadmap additions. The library is at v0.1.x with 97 tests across 4
+suites. Phase R2 (bridge-types mirror graduation) is blocked on
+`distributed-core` advancing past v0.19.4.
 
-See `ROADMAP.md` for R1 → R4 progression toward v1.0.
+See `ROADMAP.md` for the full wave history and phase status.
 
 ## Daily cap
 
@@ -126,34 +127,42 @@ See `ROADMAP.md` for R1 → R4 progression toward v1.0.
 When the dispatched queue is empty AND no unread handoffs are open, draw from
 these. Each item must satisfy the "Good-enhancement criteria" below.
 
+**Completed (wave14 — do not re-file):**
+- ~~Worker-router request-id propagation~~ ✅ commit 8ede29c
+- ~~Worker-router timeout middleware~~ ✅ commit 1980772
+- ~~Retry exhaustion event~~ ✅ commit d39a6ea
+- ~~Audit and document singleton-accessor removal path~~ ✅ commit 984e3df
+- ~~Structured pino logging for worker-router dispatch~~ ✅ commit 8d374f8
+- ~~HTTPPipelineBridge requestIdFactory (client-side X-Request-Id)~~ ✅ commit ac3a8d7
+
+**Open:**
+
 1. **Graduate bridge-types mirrors** (~30 LOC change). `ContextPatch`,
    `PatchResult`, `JsonPatchOperation` live as local mirrors in
-   `src/bridge-types.ts` because the pinned `distributed-core` tag doesn't
-   yet re-export them. Once the pin advances to a release that does, switch
-   to direct imports and remove the duplicates. This is a prerequisite for
-   a clean v1.0 surface.
+   `src/bridge-types.ts` because the pinned `distributed-core` tag (v0.19.4)
+   doesn't yet re-export them. Once the pin advances to a release that does,
+   switch to direct imports and remove the duplicates. This is a prerequisite
+   for a clean v1.0 surface.
+   **BLOCKED:** waiting for distributed-core to tag a release that re-exports
+   these types. Check `node_modules/distributed-core/dist/index.d.ts` for
+   `ContextPatch` export before filing; if present, proceed.
 
-2. **Worker-router request-id propagation** (~40 LOC). Read `X-Request-Id`
-   header in `createWorkerRouter`, pass as `requestId` metadata to the
-   underlying bridge call, and echo it back in the response. Enables
-   distributed tracing across `platform-api` → `pipeline-worker` without
-   the consumer having to wire anything custom.
+2. **`wirePipelineBridge` onModeSelected hook** (~20 LOC). Currently, which
+   transport was chosen (remote / in-process / unwired) surfaces only as a
+   pino log line. Add an `onModeSelected?: (mode: 'remote' | 'in-process' |
+   'unwired') => void` callback to `WirePipelineBridgeOptions` so consumers
+   can route to metrics without parsing log output.
 
-3. **Worker-router timeout middleware** (~30 LOC). Add a configurable
-   per-RPC timeout (default 30 s) to `WorkerRouterOptions`. Currently,
-   a hung bridge call hangs the HTTP request indefinitely. Pairs with
-   `BridgeRetryOptions` on the client.
+3. **`BridgeRpcError.toJSON()`** (~10 LOC + tests). `BridgeRpcError` extends
+   `Error`, which JSON.stringify() serialises as `{}`. Add a `toJSON()` that
+   returns `{ name, message, status, method, body }` so structured loggers
+   (pino, winston) can capture the full error shape in log records without
+   custom serialisers.
 
-4. **Retry exhaustion event** (~20 LOC). Today `onRequestEnd` fires once
-   per attempt. Add a separate `onRetryExhausted` hook (or flag on
-   `BridgeRequestEndEvent`) to surface "all retries consumed" distinctly
-   from a single-attempt failure.
-
-5. **Audit and document singleton-accessor removal path** (~10 LOC docs +
-   handoff). Scan `platform-api` and `pipeline-worker` for any remaining
-   calls to `setPipelineBridge` / `getPipelineBridge`. File handoffs asking
-   them to migrate; add JSDoc `@deprecated` on the accessors. Prerequisite
-   for v2 cleanup.
+4. **wire-bridge: explicit coverage for unwired and bootstrap-failure paths**
+   (~30 LOC tests). The `mode: 'unwired'` path (no URL, no bootstrap) and the
+   in-process bootstrap rejection path are not tested in `test/wire-bridge.test.ts`.
+   Add 3-4 test cases to close those branches.
 
 ## Good-enhancement criteria
 

@@ -57,17 +57,24 @@ First tagged release. Ships the complete wire:
 | wave11-b | `5b292a0` | Standardize TypeScript to `~5.6.3` |
 | wave11-e | `dd85860` | Install ESLint v9 + vitest-ban rule |
 | wave13-c | `e3089f7` | Bump distributed-core to v0.19.4 |
+| wave14-a | `dc60cce` | Add agent context bootstrap files (CLAUDE.md, ROADMAP.md, CONSTITUTION.md) |
+| wave14-b | `8ede29c` | worker-router: propagate X-Request-Id for distributed tracing |
+| wave14-c | `1980772` | worker-router: configurable per-RPC timeout middleware |
+| wave14-d | `d39a6ea` | http-bridge: add retriesExhausted flag to BridgeRequestEndEvent |
+| wave14-e | `984e3df` | bridge-types: mark setPipelineBridge/getPipelineBridge @deprecated |
+| wave14-f | `8d374f8` | worker-router: structured pino logging for RPC dispatch |
+| wave14-g | `ac3a8d7` | http-bridge: client-side X-Request-Id stamping via requestIdFactory |
 
-Current HEAD: `e3089f7`
+Current HEAD: `ac3a8d7`
 
 ## Near-term queue (pre-v1.0)
 
-### Phase R1: Agent context bootstrap (current)
+### Phase R1: Agent context bootstrap ✅
 - [x] CLAUDE.md — architecture summary, deps, dev commands, conventions
-- [ ] ROADMAP.md — this file
-- [ ] .agent/CONSTITUTION.md — agent north star + self-driven backlog
+- [x] ROADMAP.md — this file
+- [x] .agent/CONSTITUTION.md — agent north star + self-driven backlog
 
-### Phase R2: Bridge-types graduate
+### Phase R2: Bridge-types graduate (blocked)
 Mirror types in `src/bridge-types.ts` (`ContextPatch`, `PatchResult`,
 `JsonPatchOperation`) exist because the pinned `distributed-core` tag
 (v0.19.4) doesn't yet re-export them. Once `distributed-core` tags a release
@@ -76,21 +83,21 @@ This is a chore with no public API change — consumers see no diff.
 
 **Acceptance:** `src/bridge-types.ts` contains only types sourced from
 `distributed-core` (or is deleted); local mirrors removed; tests still pass.
+**Blocked:** waiting for distributed-core pin to advance past v0.19.4.
 
-### Phase R3: Singleton accessors removal (v2 prep)
-`setPipelineBridge` / `getPipelineBridge` are legacy process-local singleton
-accessors marked INTERNAL. Slated for removal in v2. Pre-removal: audit
-`platform-api` and `pipeline-worker` for any remaining usages; issue handoffs
-to migrate callers to explicit bridge passing before the v2 tag.
+### Phase R3: Singleton accessors removal (v2 prep) ✅
+`setPipelineBridge` / `getPipelineBridge` deprecated with `@deprecated` JSDoc
+(commit 984e3df). Handoffs sent to platform-api and pipeline-worker.
+Removal itself is a v2 item.
 
-**Acceptance:** both consumers confirmed off the singletons; deprecation
-notice in next minor bump.
+### Phase R4: Hardening toward v1.0 stable ✅
+- [x] Retry exhaustion event — `retriesExhausted?: boolean` on `BridgeRequestEndEvent` (commit d39a6ea)
+- [x] Worker-router timeout middleware — `timeoutMs?: number` on `WorkerRouterOptions` (commit 1980772)
+- [x] Worker-router request-id propagation — `X-Request-Id` echo + `requestId` in hook events (commit 8ede29c)
+- [x] Structured logging on the worker side — pino `debug`/`info`/`warn` in dispatch loops (commit 8d374f8)
 
-### Phase R4: Hardening toward v1.0 stable
-- Retry exhaustion event (emit on final failure, not just each attempt)
-- Worker-router timeout middleware (configurable, defaults to 30 s per RPC)
-- Worker-router request-id propagation (read `X-Request-Id`, pass to underlying bridge call, include in response and log)
-- Structured logging on the worker side (pino logger required by `WorkerRouterOptions`)
+### Phase R4+: Beyond-roadmap additions (wave14)
+- [x] `HTTPPipelineBridgeOptions.requestIdFactory` — client-side `X-Request-Id` stamping + `requestId` in client hook events (commit ac3a8d7)
 
 ## Blocked / deferred
 
