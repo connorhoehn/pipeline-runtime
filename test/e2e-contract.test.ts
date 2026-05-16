@@ -6,19 +6,38 @@
 // shape end-to-end without mocks on either side.
 //
 // The bootstrap takes up to a few seconds, hence the generous timeout.
+//
+// pipeline-worker is no longer a hard dev-dep (would create a circular
+// file: link). The test self-skips when the sibling package is not
+// resolvable. To exercise locally, ensure `pipeline-worker` is installed
+// alongside this package (npm link, monorepo, or one-shot install).
 
-import { start } from '@connorhoehn/pipeline-worker';
 import { HTTPPipelineBridge } from '../src/http-bridge';
 import type { BridgeRequestEndEvent } from '../src/http-bridge';
 
 // 30 s — real Cluster + PipelineModule startup dominates
 const TEST_TIMEOUT = 30_000;
 
-describe('e2e contract: pipeline-worker ↔ HTTPPipelineBridge', () => {
+type StartFn = (opts: { port: number; env: Record<string, string> }) => Promise<{
+  port: number;
+  close: () => Promise<void>;
+}>;
+
+let start: StartFn | null = null;
+try {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  start = (require('@connorhoehn/pipeline-worker') as { start: StartFn }).start;
+} catch {
+  start = null;
+}
+
+const describeIfWorker = start ? describe : describe.skip;
+
+describeIfWorker('e2e contract: pipeline-worker ↔ HTTPPipelineBridge', () => {
   it(
     'trigger creates a run; getRun returns a snapshot with the same runId',
     async () => {
-      const handle = await start({ port: 0, env: {} });
+      const handle = await start!({ port: 0, env: {} });
       const workerUrl = `http://127.0.0.1:${handle.port}`;
 
       try {
@@ -68,7 +87,7 @@ describe('e2e contract: pipeline-worker ↔ HTTPPipelineBridge', () => {
   it(
     'getRun returns null for an unknown runId',
     async () => {
-      const handle = await start({ port: 0, env: {} });
+      const handle = await start!({ port: 0, env: {} });
       const workerUrl = `http://127.0.0.1:${handle.port}`;
 
       try {

@@ -91,8 +91,9 @@ First tagged release. Ships the complete wire:
 | wave19-a | `aab6a62` | chore: bump service-runtime peer pin v0.1.6 → v0.1.14; migrate Logger imports; v0.2.3 |
 | wave19-b | `711dfec` | docs: wave19-a doc sync — ROADMAP + CONSTITUTION for v0.2.3 |
 | wave19-c | `3b6a68a` | docs(CLAUDE.md): fix stale deps section — v0.1.14 pin + Phase R2 complete note |
+| wave20-a | *(this commit)* | chore: bump DC peer pin v0.19.7 → v0.20.0; drop circular file:../pipeline-worker dev-link; v0.3.0 |
 
-Current HEAD: `3b6a68a`
+Current HEAD: *(this commit)*
 
 ## Near-term queue (pre-v1.0)
 

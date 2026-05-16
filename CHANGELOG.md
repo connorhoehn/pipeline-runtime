@@ -11,6 +11,19 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.3.0] — 2026-05-16
+
+### Changed
+
+- **Bumped `distributed-core` peer pin v0.19.7 → v0.20.0.** v0.20.0 is breaking — it removes the hyphen-form `ClusterEvents` compatibility bridge (only canonical `member:joined` / `lifecycle:started` colon-form names emit now). pipeline-runtime does not subscribe to cluster events, so no call-site changes were required; the bump is propagated to consumers via the peer pin.
+- **Wildcard re-export removal in `distributed-core/src/index.ts` (v0.20.0).** All imports in this package were already on subpath-specific (`distributed-core/applications/pipeline`, `distributed-core/messaging-queue`) or explicitly-named root surfaces, so no symbol-resolution changes were required.
+
+### Removed
+
+- **`@connorhoehn/pipeline-worker` removed from `devDependencies`.** The `file:../pipeline-worker` link created a localhost-only circular dev coupling (pipeline-worker → pipeline-runtime via github tarball; pipeline-runtime → pipeline-worker via filesystem). `test/e2e-contract.test.ts` now resolves `@connorhoehn/pipeline-worker` dynamically and `describe.skip`s when the module is absent, so the suite stays green without it. To exercise the e2e path locally, install pipeline-worker as a one-shot (`npm install ../pipeline-worker --no-save`) or via a workspace setup.
+
+---
+
 ## [0.2.3] — 2026-05-16
 
 ### Internal
@@ -104,7 +117,8 @@ Initial release. Ships the complete wire between `platform-api` and `pipeline-wo
 - **`BridgeRetryOptions`** — opt-in retry policy: `attempts`, `backoffMs`, `shouldRetry` predicate. Retries on network/timeout and `502`/`503`/`504`; never on `4xx`.
 - **`setPipelineBridge` / `getPipelineBridge`** — legacy singleton accessors for in-place migration. New consumers should use `wirePipelineBridge` instead.
 
-[Unreleased]: https://github.com/connorhoehn/pipeline-runtime/compare/v0.2.3...HEAD
+[Unreleased]: https://github.com/connorhoehn/pipeline-runtime/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/connorhoehn/pipeline-runtime/compare/v0.2.3...v0.3.0
 [0.2.3]: https://github.com/connorhoehn/pipeline-runtime/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/connorhoehn/pipeline-runtime/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/connorhoehn/pipeline-runtime/compare/v0.2.0...v0.2.1

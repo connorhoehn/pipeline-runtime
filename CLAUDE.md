@@ -77,7 +77,7 @@ No service to run — this is a library.
 All transitively-used types come from peer dependencies; nothing is
 bundled. Peers:
 
-- **`distributed-core`** — currently `github:connorhoehn/distributed-core#v0.19.7`.
+- **`distributed-core`** — currently `github:connorhoehn/distributed-core#v0.20.0`.
   Imports via sub-paths: `PipelineRunSnapshot`/`PendingApprovalRow` from
   `distributed-core/applications/pipeline`; `QueueInspector`/`DeadLetterQueue`
   from `distributed-core/messaging-queue`; `BusEvent`/`ApplicationModuleDashboardData`
