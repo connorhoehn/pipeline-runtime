@@ -157,6 +157,12 @@ export interface BridgeRequestEndEvent {
   error?: BridgeRpcError;
   /** True when the bridge will issue another attempt for this logical call. */
   willRetry: boolean;
+  /**
+   * True when retries were fully consumed — the call failed on the final
+   * configured attempt. Absent for single-attempt failures, early bail on
+   * non-retryable errors, or successful calls.
+   */
+  retriesExhausted?: boolean;
 }
 
 /**
@@ -427,6 +433,7 @@ export class HTTPPipelineBridge implements PipelineBridge {
     if (!this.onRequestEnd) return;
     const exhausted = attempt >= this.retryAttempts;
     const willRetry = !!error && !exhausted && this.shouldRetry(error);
+    const retriesExhausted = !!error && exhausted && this.retryAttempts > 1;
     safeInvoke(
       this.onRequestEnd,
       {
@@ -436,6 +443,7 @@ export class HTTPPipelineBridge implements PipelineBridge {
         status,
         error,
         willRetry,
+        ...(retriesExhausted ? { retriesExhausted } : {}),
       },
       'onRequestEnd',
     );

@@ -575,3 +575,78 @@ describe('HTTPPipelineBridge — request signing (X-Service-Auth)', () => {
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+// retriesExhausted flag
+// ---------------------------------------------------------------------------
+
+describe('HTTPPipelineBridge — retriesExhausted flag', () => {
+  let harness: Harness;
+
+  beforeEach(async () => {
+    harness = await startHarness();
+  });
+  afterEach(async () => {
+    await harness.close();
+  });
+
+  test('retriesExhausted=true on the final onRequestEnd when all attempts consumed', async () => {
+    harness.on('trigger', () => ({ status: 503, body: { error: { message: 'overloaded' } } }));
+    const endEvents: import('../src/http-bridge').BridgeRequestEndEvent[] = [];
+    const bridge = new HTTPPipelineBridge({
+      workerBaseUrl: harness.baseUrl,
+      timeoutMs: 2000,
+      retry: { attempts: 3, backoffMs: 1 },
+      onRequestEnd: (e) => endEvents.push(e),
+    });
+    await expect(
+      bridge.trigger({ pipelineId: 'p1', triggeredBy: { userId: 'u1' } }),
+    ).rejects.toBeInstanceOf(BridgeRpcError);
+    expect(endEvents).toHaveLength(3);
+    expect(endEvents[0]?.willRetry).toBe(true);
+    expect(endEvents[1]?.willRetry).toBe(true);
+    expect(endEvents[2]?.willRetry).toBe(false);
+    expect(endEvents[2]?.retriesExhausted).toBe(true);
+  });
+
+  test('retriesExhausted is absent for a single-attempt failure', async () => {
+    harness.on('getRun', () => ({ status: 500, body: { error: { message: 'crash' } } }));
+    const endEvents: import('../src/http-bridge').BridgeRequestEndEvent[] = [];
+    const bridge = new HTTPPipelineBridge({
+      workerBaseUrl: harness.baseUrl,
+      timeoutMs: 2000,
+      onRequestEnd: (e) => endEvents.push(e),
+    });
+    await expect(bridge.getRun('r-1')).rejects.toBeInstanceOf(BridgeRpcError);
+    expect(endEvents).toHaveLength(1);
+    expect(endEvents[0]?.retriesExhausted).toBeFalsy();
+  });
+
+  test('retriesExhausted is absent when a non-retryable error stops early (attempt 1 of 3)', async () => {
+    harness.on('getRun', () => ({ status: 404, body: { error: { message: 'not found' } } }));
+    const endEvents: import('../src/http-bridge').BridgeRequestEndEvent[] = [];
+    const bridge = new HTTPPipelineBridge({
+      workerBaseUrl: harness.baseUrl,
+      timeoutMs: 2000,
+      retry: { attempts: 3, backoffMs: 1 },
+      onRequestEnd: (e) => endEvents.push(e),
+    });
+    await expect(bridge.getRun('r-1')).rejects.toBeInstanceOf(BridgeRpcError);
+    expect(endEvents).toHaveLength(1);
+    expect(endEvents[0]?.retriesExhausted).toBeFalsy();
+  });
+
+  test('retriesExhausted is absent on a successful call', async () => {
+    harness.on('getRun', () => ({ body: { result: { runId: 'r-1' } } }));
+    const endEvents: import('../src/http-bridge').BridgeRequestEndEvent[] = [];
+    const bridge = new HTTPPipelineBridge({
+      workerBaseUrl: harness.baseUrl,
+      timeoutMs: 2000,
+      retry: { attempts: 3, backoffMs: 1 },
+      onRequestEnd: (e) => endEvents.push(e),
+    });
+    await bridge.getRun('r-1');
+    expect(endEvents).toHaveLength(1);
+    expect(endEvents[0]?.retriesExhausted).toBeFalsy();
+  });
+});
