@@ -146,10 +146,18 @@ export type PendingApprovalRow = DCPendingApprovalRow;
 
 let bridge: PipelineBridge | null = null;
 
+/**
+ * @deprecated Use `wirePipelineBridge()` or pass the bridge explicitly to
+ * your route handlers. This singleton accessor will be removed in v2.
+ */
 export function setPipelineBridge(b: PipelineBridge | null): void {
   bridge = b;
 }
 
+/**
+ * @deprecated Use `wirePipelineBridge()` or pass the bridge explicitly to
+ * your route handlers. This singleton accessor will be removed in v2.
+ */
 export function getPipelineBridge(): PipelineBridge | null {
   return bridge;
 }
