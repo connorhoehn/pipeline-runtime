@@ -34,9 +34,8 @@
 //
 // INTERNAL (re-exported as a convenience; subject to change without major bump):
 //   - BusEvent, PipelineRunSnapshot, JsonPatchOperation, ContextPatch,
-//     PatchResult, PendingApprovalRow — local mirror of distributed-core
-//     types; will switch to direct re-export from distributed-core once
-//     the pin advances to a release that re-exports them.
+//     PatchResult, PendingApprovalRow — re-exported from distributed-core
+//     sub-paths (Phase R2 complete).
 //   - setPipelineBridge / getPipelineBridge — process-local singleton
 //     accessor for legacy bootstrap shapes. New consumers should pass the
 //     bridge explicitly. Will be removed in v2.

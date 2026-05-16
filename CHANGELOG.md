@@ -11,6 +11,18 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.2.2] — 2026-05-16
+
+### Changed
+
+- **Phase R2 complete** — `ContextPatch`, `PatchResult`, and `JsonPatchOperation` are now re-exported directly from `distributed-core/applications/pipeline` instead of being declared as local mirror types. Consumers who import these types from `@connorhoehn/pipeline-runtime` see no breaking change; shapes are identical.
+
+### Internal
+
+- Removed the local mirror block (~20 LOC) from `src/bridge-types.ts`. No behavior change; 150 tests continue to pass.
+
+---
+
 ## [0.2.1] — 2026-05-16
 
 ### Added

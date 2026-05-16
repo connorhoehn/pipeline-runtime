@@ -85,8 +85,9 @@ First tagged release. Ships the complete wire:
 | wave16-c | `8eb5df4` | test: cover remaining DISPATCH lambdas + inspector proxy methods |
 | wave17-a | `c027563` | test: cover remaining ternary branches + hook-throw catch paths |
 | wave17-b | `21093a9` | test+docs: close 3 remaining http-bridge.ts branch gaps + wave17 doc sync |
+| wave18-a | pending | feat: Phase R2 complete — remove ContextPatch/PatchResult/JsonPatchOperation local mirrors; re-export from DC |
 
-Current HEAD: `21093a9`
+Current HEAD: pending (wave18-a)
 
 ## Near-term queue (pre-v1.0)
 
@@ -95,16 +96,13 @@ Current HEAD: `21093a9`
 - [x] ROADMAP.md — this file
 - [x] .agent/CONSTITUTION.md — agent north star + self-driven backlog
 
-### Phase R2: Bridge-types graduate (blocked)
-Mirror types in `src/bridge-types.ts` (`ContextPatch`, `PatchResult`,
-`JsonPatchOperation`) exist because the pinned `distributed-core` tag
-(v0.19.7) doesn't yet re-export them. Types are now STABLE (reclassified
-in wave15-e). Once `distributed-core` tags a release that re-exports them,
-switch to direct imports and delete the local mirrors.
-
-**Acceptance:** `src/bridge-types.ts` contains only types sourced from
-`distributed-core` (or is deleted); local mirrors removed; tests still pass.
-**Blocked:** waiting for distributed-core to re-export these types (DC #145).
+### Phase R2: Bridge-types graduate ✅
+`ContextPatch`, `PatchResult`, and `JsonPatchOperation` were local mirrors in
+`src/bridge-types.ts`. In wave18-a these mirrors were removed; the types are
+now imported directly from `distributed-core/applications/pipeline` (which
+re-exports them via `export * from './types'`). All three types remain STABLE
+public exports of `pipeline-runtime` — the import path for consumers is
+unchanged. Shipped as v0.2.2.
 
 ### Phase R3: Singleton accessors removal (v2 prep) ✅
 `setPipelineBridge` / `getPipelineBridge` deprecated with `@deprecated` JSDoc
@@ -130,7 +128,6 @@ Removal itself is a v2 item.
 
 ## Blocked / deferred
 
-- **Phase R2** — bridge-types mirror graduation blocked on DC #145.
 - **Cross-region / multi-worker** — not on the roadmap. Single-region,
   single-worker-process model until the platform scales past current capacity.
 
@@ -140,6 +137,7 @@ Removal itself is a v2 item.
 - `platform-api` consuming `HTTPPipelineBridge` in production-path (not just
   a flag-gated code path).
 - `pipeline-worker` consuming `createWorkerRouter` in its bootstrap.
-- 100% branch coverage on the wire (client + server + selector).
-- Phase R2 and R3 complete (no local mirrors, no singleton accessors).
+- 100% branch coverage on the wire (client + server + selector). ✅ wave17
+- Phase R2 complete (no local mirrors). ✅ wave18-a
+- Phase R3 complete (no singleton accessors — v2 item, slated for removal).
 - Handoffs sent to all consumers on any STABLE-surface change.

@@ -116,11 +116,11 @@ depend on them.
 
 ## Current phase
 
-**Phase R5 complete (wave15). Wave16+17 hardening complete.** v0.2.1 tagged
-and pushed. All three source files (http-bridge, wire-bridge, worker-router)
-now at **100% branch coverage** (150 tests across 5 suites, wave17 final).
-Phase R2 (bridge-types mirror graduation) is blocked on `distributed-core`
-re-exporting the mirror types (DC #145).
+**Phase R2 complete (wave18-a).** v0.2.2 tagged and pushed. `ContextPatch`,
+`PatchResult`, and `JsonPatchOperation` are now imported directly from
+`distributed-core/applications/pipeline` — local mirrors removed. All
+150 tests pass; 100% branch coverage maintained across all three source
+files. No remaining self-driven candidates.
 
 See `ROADMAP.md` for the full wave history and phase status.
 
@@ -184,13 +184,8 @@ these. Each item must satisfy the "Good-enhancement criteria" below.
 
 **Remaining open work:**
 
-1. **Graduate bridge-types mirrors (blocked on DC #145).**
-   Check `node_modules/distributed-core/dist/index.d.ts` or sub-paths for
-   `ContextPatch` export before proceeding. If present in DC, remove local
-   mirrors and switch to direct imports (Phase R2).
-
-   No other self-driven candidates identified after wave17. 100% branch
-   coverage achieved (150 tests); v1.0 DoD coverage requirement is met.
+None. Phase R2 complete (wave18-a). 100% branch coverage achieved (150
+tests, wave17). No further self-driven candidates identified.
 
 ## Good-enhancement criteria
 

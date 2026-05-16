@@ -4,6 +4,9 @@ import type {
   ApplicationModuleDashboardData,
 } from 'distributed-core';
 import type {
+  ContextPatch,
+  PatchResult,
+  JsonPatchOperation,
   PipelineRunSnapshot as DCPipelineRunSnapshot,
   PendingApprovalRow as DCPendingApprovalRow,
 } from 'distributed-core/applications/pipeline';
@@ -12,26 +15,7 @@ import type {
   DeadLetterQueue,
 } from 'distributed-core/messaging-queue';
 
-// Local mirrors of distributed-core types not yet re-exported from the main
-// DC index. These are STABLE exports of pipeline-runtime — consumers (including
-// pipeline-worker) may import and depend on them. When the DC pin advances to
-// a release that re-exports them, remove these mirrors and switch to direct
-// imports (Phase R2 in ROADMAP). Shape must not change without a major bump.
-export interface JsonPatchOperation {
-  op: 'add' | 'remove' | 'replace' | 'move' | 'copy' | 'test';
-  path: string;
-  value?: unknown;
-  from?: string;
-}
-export type ContextPatch =
-  | { mode: 'merge'; values: Record<string, unknown> }
-  | { mode: 'jsonPatch'; ops: JsonPatchOperation[] };
-export interface PatchResult {
-  patchId: string;
-  before: Record<string, unknown>;
-  after: Record<string, unknown>;
-  validation: { ok: true } | { ok: false; reason: string };
-}
+export type { ContextPatch, PatchResult, JsonPatchOperation };
 
 export interface PipelineRunSnapshot extends Omit<Partial<DCPipelineRunSnapshot>, 'status'> {
   runId: string;
