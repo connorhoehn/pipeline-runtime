@@ -122,6 +122,11 @@ export class BridgeRpcError extends Error {
     if (opts.cause !== undefined) this.cause = opts.cause;
     if (opts.body !== undefined) this.body = opts.body;
   }
+
+  /** Enables structured loggers (pino, JSON.stringify) to capture full error detail. */
+  toJSON(): object {
+    return { name: this.name, message: this.message, status: this.status, method: this.method, body: this.body };
+  }
 }
 
 /**

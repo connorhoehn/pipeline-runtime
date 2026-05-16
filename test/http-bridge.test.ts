@@ -128,6 +128,30 @@ describe('HTTPPipelineBridge — construction', () => {
   });
 });
 
+describe('BridgeRpcError — toJSON', () => {
+  test('JSON.stringify produces non-empty object with expected fields', () => {
+    const err = new BridgeRpcError('trigger', 503, 'overload');
+    const json = JSON.parse(JSON.stringify(err)) as Record<string, unknown>;
+    expect(json.name).toBe('BridgeRpcError');
+    expect(json.status).toBe(503);
+    expect(json.method).toBe('trigger');
+    expect(typeof json.message).toBe('string');
+  });
+
+  test('body is included when set', () => {
+    const err = new BridgeRpcError('getRun', 500, 'oops', { body: { error: 'db down' } });
+    const json = JSON.parse(JSON.stringify(err)) as Record<string, unknown>;
+    expect(json.body).toEqual({ error: 'db down' });
+  });
+
+  test('toJSON returns a plain object, not the Error instance', () => {
+    const err = new BridgeRpcError('cancelRun', 404, 'not found');
+    const result = err.toJSON();
+    expect(result).not.toBe(err);
+    expect(result).toMatchObject({ name: 'BridgeRpcError', status: 404 });
+  });
+});
+
 describe('HTTPPipelineBridge — per-method wire format', () => {
   let harness: Harness;
   let bridge: HTTPPipelineBridge;
