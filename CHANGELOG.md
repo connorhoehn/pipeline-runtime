@@ -9,6 +9,22 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **`POST /internal/pipeline/getDLQ`** — new presence route on `createWorkerRouter`. Returns `{ result: null }` when the bridge has no DLQ wired, and `{ result: {} }` when a `DeadLetterQueue` object is returned. Never returns 501; the DLQ object is not serializable over HTTP so the route conveys presence only.
+
+- **E2e contract test** (`test/e2e-contract.test.ts`) — spins a real `@connorhoehn/pipeline-worker` in-process and round-trips `trigger()` / `getRun()` through `HTTPPipelineBridge`. Satisfies the v1.0 DoD requirement for end-to-end bridge coverage.
+
+- **`docs/wire-v1.md`** — versioned JSON wire format specification. Covers transport, request/response envelopes, all 16 bridge methods + inspector sub-routes + getDLQ route, error status codes, HMAC auth header format, X-Request-Id tracing, retry semantics, and schema evolution rules.
+
+### Internal
+
+- Bumped `distributed-core` peer pin v0.19.4 → v0.19.7. Picks up ESM/Jest dynamic-import compat fix, connections `closed`-event ordering, and `JsonSchemaValidator` array-validation fix. Sub-path imports updated: `PipelineRunSnapshot`/`PendingApprovalRow` now imported from `distributed-core/applications/pipeline`; `QueueInspector`/`DeadLetterQueue` from `distributed-core/messaging-queue`.
+- Bumped `@connorhoehn/service-runtime` peer pin v0.1.1 → v0.1.6. Picks up `HealthCheckResult.degraded` (v0.1.2) and `computeSignatureHex` export (v0.1.3). No call-site changes.
+- Reclassified `ContextPatch`, `PatchResult`, `JsonPatchOperation`, `BusEvent`, `PipelineRunSnapshot`, `PendingApprovalRow` from INTERNAL to STABLE. `pipeline-worker` imports these types; marking them INTERNAL was incorrect.
+- Added `jest.config.js` `maxWorkers` / `workerIdleMemoryLimit` guards.
+- Test suite grown from 106 to 111 tests across 5 suites.
+
 ---
 
 ## [0.2.0] — 2026-05-16

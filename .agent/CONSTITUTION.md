@@ -116,10 +116,12 @@ depend on them.
 
 ## Current phase
 
-**Phase R4 complete (wave14).** All four R4 hardening items done plus two
-beyond-roadmap additions. The library is at v0.1.x with 97 tests across 4
-suites. Phase R2 (bridge-types mirror graduation) is blocked on
-`distributed-core` advancing past v0.19.4.
+**Phase R5 complete (wave15).** v0.2.0 tagged and pushed. CHANGELOG added,
+DC peer bumped to v0.19.7, service-runtime peer bumped to v0.1.6, mirror
+types reclassified STABLE, e2e contract test added, getDLQ presence route
+added, wire-v1.md spec written. Library is at v0.2.0 with 111 tests across
+5 suites. Phase R2 (bridge-types mirror graduation) is blocked on
+`distributed-core` re-exporting the mirror types (DC #145).
 
 See `ROADMAP.md` for the full wave history and phase status.
 
@@ -170,13 +172,27 @@ these. Each item must satisfy the "Good-enhancement criteria" below.
 - ~~BridgeRetryOptions.jitter for thundering-herd prevention~~ ✅ commit b52c4ef (hub#135)
 - ~~Wire-bridge composite wave14 smoke test~~ ✅ commit 3826ce7 (hub#154)
 
+**Completed (wave15):**
+- ~~CHANGELOG.md~~ ✅ commit f9b547b (hub#157)
+- ~~v0.2.0 tag + push~~ ✅ commit 4702535 (hub#155)
+- ~~DC peer bump v0.19.4→v0.19.7 + sub-path import fix~~ ✅ commits 6e3ce2d, 4702535 (hub#156)
+- ~~service-runtime peer bump v0.1.1→v0.1.6~~ ✅ commit 2b1af98 (handoff#48)
+- ~~Reclassify mirror types as STABLE~~ ✅ commit 4962221 (hub#160)
+- ~~Handoff to pipeline-worker re: v0.2.0~~ ✅ handoff#55 (hub#163)
+- ~~E2e contract test (pipeline-worker in-process)~~ ✅ commit d2072c0 (hub#159)
+- ~~getDLQ presence route on worker-router~~ ✅ commit 6a56748 (handoff#59)
+- ~~wire-v1.md versioned wire spec~~ ✅ commit f7088ae (hub#165)
+
 **Remaining open work:**
 
-2. *(Renumbered)* **Graduate bridge-types mirrors (blocked — see item 1 above).**
-   No new self-driven candidates identified after exhaustive wave14 backlog.
-   Next session should re-read this file and check whether distributed-core has
-   advanced; if not, propose a new backlog item aligned with consumer feedback
-   or operator requests.
+1. **Graduate bridge-types mirrors (blocked on DC #145).**
+   Check `node_modules/distributed-core/dist/index.d.ts` or sub-paths for
+   `ContextPatch` export before proceeding. If present in DC, remove local
+   mirrors and switch to direct imports (Phase R2).
+
+   No other self-driven candidates identified after wave15. Next session
+   should re-read this file and check consumer feedback or operator requests
+   for new backlog items aligned with the v1.0 DoD.
 
 ## Good-enhancement criteria
 

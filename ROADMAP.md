@@ -70,8 +70,17 @@ First tagged release. Ships the complete wire:
 | wave14-k | `7908618` | docs: backlog cleanup after wave14-i/j |
 | wave14-l | `b52c4ef` | http-bridge: add jitter option to BridgeRetryOptions |
 | wave14-m | `3826ce7` | test: composite wave14 smoke test (wire-bridge) |
+| wave14-n | `ebafa12` | docs: final wave14 backlog sync |
+| wave15-a | `f9b547b` | docs: add CHANGELOG.md (v0.1.0 + v0.2.0 release notes) |
+| wave15-b | `6e3ce2d` | chore: bump DC peer v0.19.4→v0.19.7; version 0.2.0 |
+| wave15-c | `4702535` | fix: update DC imports to sub-paths for v0.19.7 compat; retag v0.2.0 |
+| wave15-d | `2b1af98` | chore: bump service-runtime peer v0.1.1→v0.1.6 |
+| wave15-e | `4962221` | docs: graduate mirror types to STABLE classification |
+| wave15-f | `d2072c0` | test: add e2e contract test (pipeline-worker in-process ↔ HTTPPipelineBridge) |
+| wave15-g | `6a56748` | feat: add getDLQ presence route to worker-router |
+| wave15-h | `f7088ae` | docs: add docs/wire-v1.md versioned wire format spec |
 
-Current HEAD: `3826ce7`
+Current HEAD: `f7088ae`
 
 ## Near-term queue (pre-v1.0)
 
@@ -83,13 +92,13 @@ Current HEAD: `3826ce7`
 ### Phase R2: Bridge-types graduate (blocked)
 Mirror types in `src/bridge-types.ts` (`ContextPatch`, `PatchResult`,
 `JsonPatchOperation`) exist because the pinned `distributed-core` tag
-(v0.19.4) doesn't yet re-export them. Once `distributed-core` tags a release
-that re-exports them, switch to direct imports and delete the local mirrors.
-This is a chore with no public API change — consumers see no diff.
+(v0.19.7) doesn't yet re-export them. Types are now STABLE (reclassified
+in wave15-e). Once `distributed-core` tags a release that re-exports them,
+switch to direct imports and delete the local mirrors.
 
 **Acceptance:** `src/bridge-types.ts` contains only types sourced from
 `distributed-core` (or is deleted); local mirrors removed; tests still pass.
-**Blocked:** waiting for distributed-core pin to advance past v0.19.4.
+**Blocked:** waiting for distributed-core to re-export these types (DC #145).
 
 ### Phase R3: Singleton accessors removal (v2 prep) ✅
 `setPipelineBridge` / `getPipelineBridge` deprecated with `@deprecated` JSDoc
@@ -102,14 +111,19 @@ Removal itself is a v2 item.
 - [x] Worker-router request-id propagation — `X-Request-Id` echo + `requestId` in hook events (commit 8ede29c)
 - [x] Structured logging on the worker side — pino `debug`/`info`/`warn` in dispatch loops (commit 8d374f8)
 
-### Phase R4+: Beyond-roadmap additions (wave14)
-- [x] `HTTPPipelineBridgeOptions.requestIdFactory` — client-side `X-Request-Id` stamping + `requestId` in client hook events (commit ac3a8d7)
+### Phase R5: wave15 additions ✅
+- [x] CHANGELOG.md in Keep-a-Changelog format (commit f9b547b)
+- [x] DC peer pin v0.19.4 → v0.19.7 + sub-path import fix (commits 6e3ce2d, 4702535)
+- [x] service-runtime peer pin v0.1.1 → v0.1.6 (commit 2b1af98)
+- [x] v0.2.0 tag pushed on origin (commit 4702535)
+- [x] Mirror types reclassified STABLE (commit 4962221)
+- [x] E2e contract test — real pipeline-worker ↔ HTTPPipelineBridge (commit d2072c0)
+- [x] getDLQ presence route on worker-router (commit 6a56748)
+- [x] docs/wire-v1.md versioned wire spec (commit f7088ae)
 
 ## Blocked / deferred
 
-- **`pipeline-worker` wiring** — `pipeline-worker` hasn't landed yet; the
-  server side of this library is untested end-to-end. Unblocked when `pipeline-worker`
-  is bootstrapped and begins importing `createWorkerRouter`.
+- **Phase R2** — bridge-types mirror graduation blocked on DC #145.
 - **Cross-region / multi-worker** — not on the roadmap. Single-region,
   single-worker-process model until the platform scales past current capacity.
 
