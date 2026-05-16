@@ -764,6 +764,27 @@ describe('HTTPPipelineBridge — requestIdFactory', () => {
   });
 });
 
+describe('HTTPPipelineBridge — inspector proxy lambda coverage', () => {
+  let harness: Harness;
+  beforeEach(async () => { harness = await startHarness(); });
+  afterEach(async () => { await harness.close(); });
+
+  const inspectorVerbs = [
+    'paginatePending', 'peekPending', 'listInflight',
+    'findStuckLeases', 'summarizeQueue', 'aggregateFailures',
+  ] as const;
+
+  for (const verb of inspectorVerbs) {
+    it(`getInspector().${verb}() routes through rpc and returns result`, async () => {
+      harness.on(`inspector.${verb}`, () => ({ body: { result: { verb, items: [] } } }));
+      const bridge = new HTTPPipelineBridge({ workerBaseUrl: harness.baseUrl, timeoutMs: 2000 });
+      const inspector = bridge.getInspector();
+      const result = await ((inspector as unknown) as Record<string, (o: unknown) => Promise<unknown>>)[verb]({});
+      expect(result).toEqual({ verb, items: [] });
+    });
+  }
+});
+
 describe('HTTPPipelineBridge — constructor guard (no fetch)', () => {
   it('throws when globalThis.fetch is unavailable and opts.fetch is omitted', () => {
     const original = (globalThis as Record<string, unknown>).fetch;

@@ -692,6 +692,106 @@ describe('createWorkerRouter — getDLQ route', () => {
   });
 });
 
+describe('createWorkerRouter — remaining DISPATCH-table coverage', () => {
+  it('routes resolveBreakpoint (void) → 200 {}', async () => {
+    const bridge = makeFakeBridge();
+    const app = makeApp(bridge);
+    const res = await request(app).post('/internal/pipeline/resolveBreakpoint')
+      .send({ args: ['run-1', 'step-1', 'continue'] });
+    expect(res.status).toBe(200);
+    expect(bridge.calls[0]?.method).toBe('resolveBreakpoint');
+  });
+
+  it('routes resumeFromStep → 200 with result', async () => {
+    const bridge = makeFakeBridge();
+    bridge.setReturn('resumeFromStep', { runId: 'r-done' });
+    const app = makeApp(bridge);
+    const res = await request(app).post('/internal/pipeline/resumeFromStep')
+      .send({ args: ['run-1', 'node-1', {}] });
+    expect(res.status).toBe(200);
+    expect(res.body.result.runId).toBe('r-done');
+  });
+
+  it('routes patchPausedContext → 200 with PatchResult', async () => {
+    const bridge = makeFakeBridge();
+    const patchResult = { patchId: 'p1', before: {}, after: { x: 1 }, validation: { ok: true } };
+    bridge.setReturn('patchPausedContext', patchResult);
+    const app = makeApp(bridge);
+    const res = await request(app).post('/internal/pipeline/patchPausedContext')
+      .send({ args: ['run-1', 'step-1', { mode: 'merge', values: { x: 1 } }] });
+    expect(res.status).toBe(200);
+    expect(res.body.result.patchId).toBe('p1');
+  });
+
+  it('routes revertContextPatch (void) → 200 {}', async () => {
+    const bridge = makeFakeBridge();
+    const app = makeApp(bridge);
+    const res = await request(app).post('/internal/pipeline/revertContextPatch')
+      .send({ args: ['run-1', 'step-1', 'p1'] });
+    expect(res.status).toBe(200);
+    expect(bridge.calls[0]?.method).toBe('revertContextPatch');
+  });
+
+  it('routes getHistory → 200 with event array', async () => {
+    const bridge = makeFakeBridge();
+    bridge.setReturn('getHistory', [{ type: 'run.started' }]);
+    const app = makeApp(bridge);
+    const res = await request(app).post('/internal/pipeline/getHistory')
+      .send({ args: ['run-1', 0] });
+    expect(res.status).toBe(200);
+    expect(res.body.result).toHaveLength(1);
+  });
+
+  it('routes resolveApproval (void) → 200 {}', async () => {
+    const bridge = makeFakeBridge();
+    const app = makeApp(bridge);
+    const res = await request(app).post('/internal/pipeline/resolveApproval')
+      .send({ args: ['run-1', 'step-1', 'user-1', 'approve'] });
+    expect(res.status).toBe(200);
+    expect(bridge.calls[0]?.method).toBe('resolveApproval');
+  });
+
+  it('routes listRuns → 200 with runs array', async () => {
+    const bridge = makeFakeBridge();
+    bridge.setReturn('listRuns', { runs: [{ runId: 'r-1' }] });
+    const app = makeApp(bridge);
+    const res = await request(app).post('/internal/pipeline/listRuns')
+      .send({ args: ['p1', { limit: 10 }] });
+    expect(res.status).toBe(200);
+    expect(res.body.result.runs).toHaveLength(1);
+  });
+
+  it('routes getPendingApprovals → 200 with array', async () => {
+    const bridge = makeFakeBridge();
+    bridge.setReturn('getPendingApprovals', [{ stepId: 's1' }]);
+    const app = makeApp(bridge);
+    const res = await request(app).post('/internal/pipeline/getPendingApprovals')
+      .send({ args: [] });
+    expect(res.status).toBe(200);
+    expect(res.body.result).toHaveLength(1);
+  });
+
+  it('routes getLastEventAt → 200 with timestamp', async () => {
+    const bridge = makeFakeBridge();
+    bridge.setReturn('getLastEventAt', 1716000000000);
+    const app = makeApp(bridge);
+    const res = await request(app).post('/internal/pipeline/getLastEventAt')
+      .send({ args: [] });
+    expect(res.status).toBe(200);
+    expect(res.body.result).toBe(1716000000000);
+  });
+
+  it('routes getDashboardData → 200 with dashboard payload', async () => {
+    const bridge = makeFakeBridge();
+    bridge.setReturn('getDashboardData', { charts: [], kpis: {} });
+    const app = makeApp(bridge);
+    const res = await request(app).post('/internal/pipeline/getDashboardData')
+      .send({ args: [] });
+    expect(res.status).toBe(200);
+    expect(res.body.result).toEqual({ charts: [], kpis: {} });
+  });
+});
+
 describe('createWorkerRouter — inspector branch coverage', () => {
   it('returns 501 when the requested inspector verb is not a function on the inspector object', async () => {
     const bridge = makeFakeBridge();
