@@ -264,6 +264,48 @@ describe('HTTPPipelineBridge — retry policy', () => {
         }),
     ).toThrow(/attempts/);
   });
+
+  it('maxDelayMs caps exponential backoff — test completes quickly despite large backoffMs', async () => {
+    const harness = makeProgrammableHarness();
+    // 2 failures + 1 success; without cap, delay before attempt 2 = 5000 ms
+    harness.push('getRun', { status: 503, body: { error: { message: 'overload' } } });
+    harness.push('getRun', { status: 503, body: { error: { message: 'overload' } } });
+    harness.push('getRun', { status: 200, body: { result: { runId: 'r-capped' } } });
+    const server = await harness.start();
+    const start = Date.now();
+    try {
+      const bridge = new HTTPPipelineBridge({
+        workerBaseUrl: server.url,
+        timeoutMs: 1000,
+        retry: { attempts: 3, backoffMs: 5000, maxDelayMs: 5 },
+      });
+      const run = await bridge.getRun('r-1');
+      expect(run).toEqual({ runId: 'r-capped' });
+      // If the cap did not work, this would take >5 s; cap keeps it under 500 ms
+      expect(Date.now() - start).toBeLessThan(500);
+      expect(harness.callsFor('getRun')).toBe(3);
+    } finally {
+      await server.close();
+    }
+  }, 5000);
+
+  it('maxDelayMs absent — existing uncapped behavior unchanged', async () => {
+    const harness = makeProgrammableHarness();
+    harness.push('getRun', { status: 503, body: { error: { message: 'overload' } } });
+    harness.push('getRun', { status: 200, body: { result: { runId: 'r-ok' } } });
+    const server = await harness.start();
+    try {
+      const bridge = new HTTPPipelineBridge({
+        workerBaseUrl: server.url,
+        timeoutMs: 1000,
+        retry: { attempts: 2, backoffMs: 1 },
+      });
+      const run = await bridge.getRun('r-1');
+      expect(run).toEqual({ runId: 'r-ok' });
+    } finally {
+      await server.close();
+    }
+  });
 });
 
 describe('HTTPPipelineBridge — observability hooks', () => {

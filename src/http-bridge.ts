@@ -188,6 +188,16 @@ export interface BridgeRetryOptions {
   /** Base backoff in milliseconds; doubled on each attempt. Default 50ms. */
   backoffMs?: number;
   /**
+   * Maximum per-attempt backoff in milliseconds. Clamps the exponential
+   * growth so that high `attempts` counts don't create unexpectedly long
+   * waits. When omitted, backoff grows unboundedly.
+   *
+   * Example: `{ attempts: 10, backoffMs: 50, maxDelayMs: 1000 }` — after
+   * attempt 4 the delay saturates at 1 000 ms instead of continuing to
+   * double past 800 ms.
+   */
+  maxDelayMs?: number;
+  /**
    * Override the default retry predicate. Receives the error and returns
    * true to retry, false to give up immediately. Defaults to retrying on
    * network/timeout (status 0) and 5xx where status ∈ {502, 503, 504}.
@@ -302,6 +312,7 @@ export class HTTPPipelineBridge implements PipelineBridge {
   private readonly signOpts: HTTPPipelineBridgeOptions['signOpts'];
   private readonly retryAttempts: number;
   private readonly retryBackoffMs: number;
+  private readonly retryMaxDelayMs: number;
   private readonly shouldRetry: (err: BridgeRpcError) => boolean;
   private readonly requestIdFactory?: () => string;
   private readonly onRequestStart?: (e: BridgeRequestStartEvent) => void;
@@ -331,6 +342,7 @@ export class HTTPPipelineBridge implements PipelineBridge {
     }
     this.retryAttempts = retry?.attempts ?? 1;
     this.retryBackoffMs = retry?.backoffMs ?? DEFAULT_BACKOFF_MS;
+    this.retryMaxDelayMs = retry?.maxDelayMs ?? Infinity;
     this.shouldRetry = retry?.shouldRetry ?? defaultShouldRetry;
 
     this.requestIdFactory = opts.requestIdFactory;
@@ -365,9 +377,11 @@ export class HTTPPipelineBridge implements PipelineBridge {
         if (exhausted || !this.shouldRetry(err)) {
           throw err;
         }
-        // Exponential backoff: backoff * 2^(attempt-1). Capped indirectly
-        // by attempts count.
-        const delay = this.retryBackoffMs * Math.pow(2, attempt - 1);
+        // Exponential backoff capped by maxDelayMs (default: no cap).
+        const delay = Math.min(
+          this.retryBackoffMs * Math.pow(2, attempt - 1),
+          this.retryMaxDelayMs,
+        );
         await sleep(delay);
       }
     }
