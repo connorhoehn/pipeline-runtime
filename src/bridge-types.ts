@@ -1,12 +1,16 @@
 import type {
-  PipelineRunSnapshot as DCPipelineRunSnapshot,
-  PendingApprovalRow as DCPendingApprovalRow,
   PublicBusEvent,
   BusEvent as DCBusEvent,
-  QueueInspector,
-  DeadLetterQueue,
   ApplicationModuleDashboardData,
 } from 'distributed-core';
+import type {
+  PipelineRunSnapshot as DCPipelineRunSnapshot,
+  PendingApprovalRow as DCPendingApprovalRow,
+} from 'distributed-core/applications/pipeline';
+import type {
+  QueueInspector,
+  DeadLetterQueue,
+} from 'distributed-core/messaging-queue';
 
 // hub#2226: local mirror of the distributed-core types added in commit
 // `eee7ab2` (post-v0.14.2). The currently-pinned tag predates these
