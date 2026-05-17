@@ -114,12 +114,13 @@ imported from their respective DC sub-paths. No local mirrors remain in
 
 ## Current phase
 
-**Phase R2 complete (wave18-a). v0.2.3 tagged and pushed (wave19-a).**
+**Phase R2 complete (wave18-a). v0.3.1 tagged and pushed (wave20-b).**
 `ContextPatch`, `PatchResult`, and `JsonPatchOperation` are imported directly
 from `distributed-core/applications/pipeline` — no local mirrors. `Logger`
 type imported from `@connorhoehn/service-runtime` rather than direct pino.
-service-runtime peer at v0.1.14. All 150 tests pass; 100% branch coverage
-maintained. No remaining self-driven candidates.
+Peer pins: `distributed-core` v0.20.0 (wave20-a), `service-runtime` v0.1.18
+(wave20-b). All 148 tests pass + 2 e2e-contract skips when pipeline-worker
+absent; 100% branch coverage maintained. No remaining self-driven candidates.
 
 See `ROADMAP.md` for the full wave history and phase status.
 
