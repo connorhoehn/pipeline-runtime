@@ -11,6 +11,14 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.3.1] — 2026-05-17
+
+### Internal
+
+- Bumped `@connorhoehn/service-runtime` peer pin v0.1.14 → v0.1.18. Picks up defensive guards in v0.1.15-v0.1.18: `signEnvelope` and `makeHealthHandler` now throw on empty-or-whitespace `secret`/`version`, and `stableStringify` raises a clear `Error` on circular references instead of `RangeError: Maximum call stack size exceeded`. No call-site changes required — pipeline-runtime's wire layer never feeds empty secrets or self-referential objects to these helpers, and the new behavior surfaces misconfiguration earlier for consumers.
+
+---
+
 ## [0.3.0] — 2026-05-16
 
 ### Changed
