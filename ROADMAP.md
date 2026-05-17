@@ -92,8 +92,11 @@ First tagged release. Ships the complete wire:
 | wave19-b | `711dfec` | docs: wave19-a doc sync — ROADMAP + CONSTITUTION for v0.2.3 |
 | wave19-c | `3b6a68a` | docs(CLAUDE.md): fix stale deps section — v0.1.14 pin + Phase R2 complete note |
 | wave20-a | `d5890ef` | chore: bump DC peer pin v0.19.7 → v0.20.0; drop circular file:../pipeline-worker dev-link; v0.3.0 |
+| wave20-b | `4b28570` | chore: bump service-runtime peer v0.1.14 → v0.1.18; v0.3.1 |
+| wave20-c | `17b05bb` | docs(constitution): refresh current-phase — v0.3.1, sr v0.1.18, dc v0.20.0 |
+| wave21-a | `9f9e665` | feat(worker-router): startup secret guard + bump service-runtime v0.1.18 → v0.1.24; v0.3.2 |
 
-Current HEAD: `d5890ef`
+Current HEAD: `9f9e665`
 
 ## Near-term queue (pre-v1.0)
 
