@@ -251,6 +251,7 @@ export function createWorkerRouter(
   const timeoutMs = opts.timeoutMs;
 
   if (opts.verifyOpts) {
+    assertVerifyOptsValid(opts.verifyOpts);
     router.use(authMiddleware(opts.verifyOpts, log));
   }
 
@@ -437,6 +438,33 @@ function emitWorkerEnd(
 function parseArgs(req: Request): unknown[] {
   const body = req.body as RpcRequestBody | undefined;
   return Array.isArray(body?.args) ? body.args : [];
+}
+
+/**
+ * Wave 10 adoption (mirrors service-runtime v0.1.24's verifyEnvelope guard
+ * at the wiring boundary). Throws at `createWorkerRouter` time so operators
+ * see a loud configuration error at server boot instead of every inbound
+ * request failing with a confusing 500 from a thrown verifyEnvelope.
+ *
+ * Rejects: missing / empty-string / whitespace-only secret, empty array,
+ * or an array whose entries are all empty / whitespace-only strings.
+ */
+function assertVerifyOptsValid(
+  verifyOpts: NonNullable<WorkerRouterOptions['verifyOpts']>,
+): void {
+  const candidates = Array.isArray(verifyOpts.secret)
+    ? verifyOpts.secret
+    : [verifyOpts.secret];
+  const hasUsableSecret =
+    candidates.length > 0 &&
+    candidates.some((s) => typeof s === 'string' && s.trim().length > 0);
+  if (!hasUsableSecret) {
+    throw new Error(
+      'createWorkerRouter: verifyOpts.secret must be a non-empty string ' +
+        '(or an array containing at least one non-empty, non-whitespace string). ' +
+        'Refusing to wire HMAC verification with an empty secret.',
+    );
+  }
 }
 
 /**

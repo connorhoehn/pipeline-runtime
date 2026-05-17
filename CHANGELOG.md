@@ -11,6 +11,19 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.3.2] — 2026-05-17
+
+### Added
+
+- **`createWorkerRouter` startup secret guard (wave 10 adoption).** When `verifyOpts` is supplied with a missing, empty-string, whitespace-only, empty-array, or all-empty-array `secret`, `createWorkerRouter` now throws synchronously at wiring time with a clear, named error. Previously this misconfiguration silently produced a predictable MAC and surfaced as 401-on-every-request (or, after service-runtime v0.1.24, as a 500 from a thrown `verifyEnvelope` mid-request). Operators now see the configuration error at server boot.
+
+### Internal
+
+- Bumped `@connorhoehn/service-runtime` peer pin v0.1.18 → v0.1.24. Picks up the wave 10 `verifyEnvelope` empty-secret guard; the new `createWorkerRouter` startup check mirrors the same contract at this package's wiring boundary so consumers (`platform-api`, `pipeline-worker`) don't have to discover the failure mid-request.
+- Test count 148 → 155 (added 7 startup-guard tests). 100% branch coverage maintained on `worker-router.ts`, `http-bridge.ts`, and `wire-bridge.ts`.
+
+---
+
 ## [0.3.1] — 2026-05-17
 
 ### Internal

@@ -1,6 +1,6 @@
 {
   "name": "@connorhoehn/pipeline-runtime",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Shared pipeline bridge wire — PipelineBridge interface, HTTPPipelineBridge client, worker-router server, and wire-bridge env-var selection. Consumed by platform-api (M4 owner-side) and pipeline-worker (M4 extracted-runtime side).",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -17,13 +17,13 @@
     "lint:fix": "eslint 'src/**/*.ts' 'test/**/*.ts' --fix"
   },
   "peerDependencies": {
-    "@connorhoehn/service-runtime": "github:connorhoehn/service-runtime#v0.1.18",
+    "@connorhoehn/service-runtime": "github:connorhoehn/service-runtime#v0.1.24",
     "distributed-core": "github:connorhoehn/distributed-core#v0.20.0",
     "express": "^4.0.0",
     "pino": "^9.0.0"
   },
   "devDependencies": {
-    "@connorhoehn/service-runtime": "github:connorhoehn/service-runtime#v0.1.18",
+    "@connorhoehn/service-runtime": "github:connorhoehn/service-runtime#v0.1.24",
     "@eslint/js": "^9.0.0",
     "@types/express": "^4.17.21",
     "@types/jest": "^30.0.0",

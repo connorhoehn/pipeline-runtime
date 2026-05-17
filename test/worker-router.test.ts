@@ -315,6 +315,70 @@ describe('worker-router ↔ HTTPPipelineBridge end-to-end', () => {
   });
 });
 
+// ─── Layer 3a: startup secret guard (wave 10 adoption) ──────────────
+
+describe('worker-router verifyOpts.secret startup guard', () => {
+  const bridge = makeFakeBridge();
+
+  it('throws when secret is an empty string', () => {
+    expect(() =>
+      createWorkerRouter(bridge, {
+        verifyOpts: { secret: '', allowedServices: ['platform-api'] },
+      }),
+    ).toThrow(/empty secret/);
+  });
+
+  it('throws when secret is whitespace-only', () => {
+    expect(() =>
+      createWorkerRouter(bridge, {
+        verifyOpts: { secret: '   \t\n', allowedServices: ['platform-api'] },
+      }),
+    ).toThrow(/empty secret/);
+  });
+
+  it('throws when secret is an empty array', () => {
+    expect(() =>
+      createWorkerRouter(bridge, {
+        verifyOpts: { secret: [], allowedServices: ['platform-api'] },
+      }),
+    ).toThrow(/empty secret/);
+  });
+
+  it('throws when secret is an array of only empty / whitespace strings', () => {
+    expect(() =>
+      createWorkerRouter(bridge, {
+        verifyOpts: {
+          secret: ['', '  ', '\n'],
+          allowedServices: ['platform-api'],
+        },
+      }),
+    ).toThrow(/empty secret/);
+  });
+
+  it('accepts a string secret', () => {
+    expect(() =>
+      createWorkerRouter(bridge, {
+        verifyOpts: { secret: 'ok', allowedServices: ['platform-api'] },
+      }),
+    ).not.toThrow();
+  });
+
+  it('accepts an array where at least one entry is non-empty', () => {
+    expect(() =>
+      createWorkerRouter(bridge, {
+        verifyOpts: {
+          secret: ['', 'usable-secret'],
+          allowedServices: ['platform-api'],
+        },
+      }),
+    ).not.toThrow();
+  });
+
+  it('does not throw when verifyOpts is omitted (dev mode)', () => {
+    expect(() => createWorkerRouter(bridge, {})).not.toThrow();
+  });
+});
+
 // ─── Layer 3: auth middleware ────────────────────────────────────────
 
 describe('worker-router auth middleware', () => {

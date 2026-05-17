@@ -84,10 +84,13 @@ bundled. Peers:
   from the main index. `ContextPatch`, `PatchResult`, `JsonPatchOperation` are also
   imported directly from `distributed-core/applications/pipeline` (Phase R2 complete,
   wave18-a — no local mirrors remain in `src/bridge-types.ts`).
-- **`@connorhoehn/service-runtime`** — pinned to `#v0.1.14`. Source of
+- **`@connorhoehn/service-runtime`** — pinned to `#v0.1.24`. Source of
   `signEnvelope` / `verifyEnvelope` for HMAC, `SERVICE_AUTH_HEADER` constant
   (`X-Service-Auth`), and the re-exported `Logger` type (used in worker-router and
-  wire-bridge — avoids direct pino type import).
+  wire-bridge — avoids direct pino type import). As of v0.1.24, `verifyEnvelope`
+  throws on missing/empty/whitespace secret; `createWorkerRouter` mirrors this
+  at wiring time so misconfiguration surfaces at server-boot rather than per
+  request.
 - **`express`** — `^4.0.0`. `createWorkerRouter` returns an Express
   `Router`.
 - **`pino`** — `^9.0.0`. Loggers passed in by the consumer.

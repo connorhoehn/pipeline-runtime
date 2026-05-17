@@ -114,13 +114,19 @@ imported from their respective DC sub-paths. No local mirrors remain in
 
 ## Current phase
 
-**Phase R2 complete (wave18-a). v0.3.1 tagged and pushed (wave20-b).**
+**Phase R2 complete (wave18-a). v0.3.2 tagged and pushed (wave21).**
 `ContextPatch`, `PatchResult`, and `JsonPatchOperation` are imported directly
 from `distributed-core/applications/pipeline` — no local mirrors. `Logger`
 type imported from `@connorhoehn/service-runtime` rather than direct pino.
-Peer pins: `distributed-core` v0.20.0 (wave20-a), `service-runtime` v0.1.18
-(wave20-b). All 148 tests pass + 2 e2e-contract skips when pipeline-worker
-absent; 100% branch coverage maintained. No remaining self-driven candidates.
+Peer pins: `distributed-core` v0.20.0 (wave20-a), `service-runtime` v0.1.24
+(wave21). All 155 tests pass + 2 e2e-contract skips when pipeline-worker
+absent; 100% branch coverage maintained.
+
+Wave21 (service-runtime wave 10 adoption): `createWorkerRouter` now asserts
+`verifyOpts.secret` is a non-empty, non-whitespace string (or an array with
+at least one such entry) at wiring time, mirroring service-runtime v0.1.24's
+`verifyEnvelope` guard. Misconfigured operators now see a loud error at
+server boot rather than a confusing 500 on the first signed request.
 
 See `ROADMAP.md` for the full wave history and phase status.
 
