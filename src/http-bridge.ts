@@ -312,6 +312,13 @@ function safeInvoke<E>(
  * Construction is cheap: no I/O happens until a method is called. The class
  * carries no per-instance state beyond config, so a single instance can be
  * shared across the platform-api process.
+ *
+ * @deprecated since 0.3.3 — the standalone `pipeline-worker` deployable
+ *   was decommissioned 2026-05-19 (platform-api absorbed the pipeline
+ *   runtime in-process). No live consumer remains. Kept as an unbroken
+ *   escape hatch for a future scale-driven split; planned removal in a
+ *   future major (0.4.0+). New code should use `wirePipelineBridge` with
+ *   `inProcessBootstrap` only.
  */
 export class HTTPPipelineBridge implements PipelineBridge {
   private readonly workerBaseUrl: string;

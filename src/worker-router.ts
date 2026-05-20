@@ -239,6 +239,13 @@ const INSPECTOR_VERBS = [
  * Construct the worker Router. The bridge is invoked per-request — no
  * caching. Errors thrown by bridge methods land as 500 with
  * `{error: {message}}`; client side maps these to `BridgeRpcError`.
+ *
+ * @deprecated since 0.3.3 — the standalone `pipeline-worker` deployable
+ *   was decommissioned 2026-05-19. This factory was the server-side
+ *   half of the HTTP wire; no consumer mounts it today. Kept as an
+ *   unbroken escape hatch for a future scale-driven split; planned
+ *   removal in a future major (0.4.0+). New code should embed
+ *   pipeline-runtime in-process via `wirePipelineBridge` instead.
  */
 export function createWorkerRouter(
   bridge: PipelineBridge,

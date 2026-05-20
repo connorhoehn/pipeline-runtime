@@ -17,6 +17,15 @@
 // STABLE (locked in for v1.0 — additive changes only):
 //   - PipelineBridge (type)                 [bridge-types]
 //   - PipelineBridgeMetrics (type)          [bridge-types]
+//   - wirePipelineBridge (factory)          [wire-bridge]
+//   - WirePipelineBridgeOptions             [wire-bridge]
+//   - WirePipelineBridgeResult              [wire-bridge]
+//   - InProcessBootstrap (type)             [wire-bridge]
+//
+// DEPRECATED since 0.3.3 — HTTP transport surface. The standalone
+// `pipeline-worker` deployable was decommissioned 2026-05-19; no live
+// consumer of this surface remains. Kept unbroken as an escape hatch
+// for a future scale-driven split; planned removal in 0.4.0+:
 //   - HTTPPipelineBridge (class)            [http-bridge]
 //   - HTTPPipelineBridgeOptions             [http-bridge]
 //   - BridgeRpcError (class)                [http-bridge]
@@ -27,10 +36,7 @@
 //   - WorkerRouterOptions                   [worker-router]
 //   - WorkerRequestStartEvent               [worker-router]
 //   - WorkerRequestEndEvent                 [worker-router]
-//   - wirePipelineBridge (factory)          [wire-bridge]
-//   - WirePipelineBridgeOptions             [wire-bridge]
-//   - WirePipelineBridgeResult              [wire-bridge]
-//   - InProcessBootstrap (type)             [wire-bridge]
+//   - the 'remote' branch of wirePipelineBridge (env: PIPELINE_WORKER_URL)
 //
 // INTERNAL (re-exported as a convenience; subject to change without major bump):
 //   - BusEvent, PipelineRunSnapshot, JsonPatchOperation, ContextPatch,

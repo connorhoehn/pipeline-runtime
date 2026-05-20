@@ -11,6 +11,22 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.3.3] — 2026-05-19
+
+### Deprecated
+
+- **HTTP transport surface marked `@deprecated`.** The standalone `pipeline-worker` deployable was decommissioned 2026-05-19 (`websocket-gateway` commit `7676f4a`); platform-api had already absorbed the pipeline runtime in-process via `wirePipelineBridge({inProcessBootstrap})`. No live consumer of the HTTP wire remains. Marked for planned removal in `0.4.0+`:
+  - `HTTPPipelineBridge`, `HTTPPipelineBridgeOptions`, `BridgeRpcError`, `BridgeRetryOptions`, `BridgeRequestStartEvent`, `BridgeRequestEndEvent` (in `http-bridge`).
+  - `createWorkerRouter`, `WorkerRouterOptions`, `WorkerRequestStartEvent`, `WorkerRequestEndEvent` (in `worker-router`).
+  - The `remote` branch of `wirePipelineBridge` (env: `PIPELINE_WORKER_URL`) — selector kept; the remote-mode code path is what's deprecated.
+- Surface is fully functional — kept as an unbroken escape hatch in case a future scale-driven split is ever required. No breaking changes; tests + behavior unchanged.
+
+### Internal
+
+- Stability classification block in `src/index.ts` split into STABLE + DEPRECATED sections to reflect the surface change. Test count unchanged (155 pass / 2 skipped).
+
+---
+
 ## [0.3.2] — 2026-05-17
 
 ### Added

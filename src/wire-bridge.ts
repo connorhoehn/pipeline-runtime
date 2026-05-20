@@ -51,6 +51,10 @@ export function wirePipelineBridge(opts: WirePipelineBridgeOptions): WirePipelin
   const env = opts.env ?? process.env;
   const workerUrl = env.PIPELINE_WORKER_URL?.trim();
 
+  // @deprecated since 0.3.3 — the remote (HTTPPipelineBridge) branch
+  // below has no live consumer after pipeline-worker was decommissioned
+  // 2026-05-19. Kept as an unbroken escape hatch for a future scale
+  // split; planned removal in a future major (0.4.0+).
   if (workerUrl) {
     const signSecret = env.PIPELINE_WORKER_SECRET?.trim();
     const signOpts = signSecret
