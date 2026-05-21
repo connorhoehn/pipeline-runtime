@@ -68,3 +68,6 @@ export {
   type PipelineApprovalRequest,
   type PipelineApprovalDecision,
 } from './types/pipeline-execution';
+export { PipelineApprovalStateMachine } from './approval/PipelineApprovalStateMachine';
+export type { ApprovalStore } from './approval/ApprovalStore';
+export { InMemoryApprovalStore } from './approval/ApprovalStore';
