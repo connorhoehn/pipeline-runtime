@@ -21,6 +21,14 @@
 //   - WirePipelineBridgeOptions             [wire-bridge]
 //   - WirePipelineBridgeResult              [wire-bridge]
 //   - InProcessBootstrap (type)             [wire-bridge]
+//   - PipelineRun (type)                    [types/pipeline-execution]
+//   - PipelineRunStatus (type)              [types/pipeline-execution]
+//   - PipelineStep (type)                   [types/pipeline-execution]
+//   - PipelineStepStatus (type)             [types/pipeline-execution]
+//   - PipelineContext (type)                [types/pipeline-execution]
+//   - PipelineResult (type)                 [types/pipeline-execution]
+//   - PipelineApprovalRequest (type)        [types/pipeline-execution]
+//   - PipelineApprovalDecision (type)       [types/pipeline-execution]
 //
 // DEPRECATED since 0.3.3 — HTTP transport surface. The standalone
 // `pipeline-worker` deployable was decommissioned 2026-05-19; no live
@@ -50,3 +58,13 @@ export * from './bridge-types';
 export * from './http-bridge';
 export * from './worker-router';
 export * from './wire-bridge';
+export {
+  type PipelineRun,
+  type PipelineRunStatus,
+  type PipelineStep,
+  type PipelineStepStatus,
+  type PipelineContext,
+  type PipelineResult,
+  type PipelineApprovalRequest,
+  type PipelineApprovalDecision,
+} from './types/pipeline-execution';
