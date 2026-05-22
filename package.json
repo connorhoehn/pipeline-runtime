@@ -17,18 +17,18 @@
     "lint:fix": "eslint 'src/**/*.ts' 'test/**/*.ts' --fix"
   },
   "peerDependencies": {
-    "@connorhoehn/service-runtime": "github:connorhoehn/service-runtime#v0.2.0",
-    "distributed-core": "github:connorhoehn/distributed-core#distributed-core-v0.31.0",
+    "@connorhoehn/service-runtime": "github:connorhoehn/service-runtime#740e59a2bd3be36c3680dbabfdbd69af03257127",
+    "distributed-core": "github:connorhoehn/distributed-core#449a501e452a7d5462347e4ad4b8696efb8fb77c",
     "express": "^4.0.0",
     "pino": "^9.0.0"
   },
   "devDependencies": {
-    "@connorhoehn/service-runtime": "github:connorhoehn/service-runtime#v0.2.0",
+    "@connorhoehn/service-runtime": "github:connorhoehn/service-runtime#740e59a2bd3be36c3680dbabfdbd69af03257127",
     "@eslint/js": "^9.0.0",
     "@types/express": "^4.17.21",
     "@types/jest": "^30.0.0",
     "@types/node": "^22.5.0",
-    "distributed-core": "github:connorhoehn/distributed-core#distributed-core-v0.31.0",
+    "distributed-core": "github:connorhoehn/distributed-core#449a501e452a7d5462347e4ad4b8696efb8fb77c",
     "eslint": "^9.0.0",
     "express": "^4.21.0",
     "jest": "^30.0.0",
