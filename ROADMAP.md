@@ -186,11 +186,13 @@ Priority-ranked. Items 1–2 are the dig-out; 3–4 are the follow-through.
    `b4c936fb`, 17 commits behind v0.41.0 — it should advance too so both sides
    agree. Bundle this with the v0.5.0 repoint in item 1.
 
-4. **Report the `service-runtime` v0.2.4 `file:` bug upstream.** SR v0.2.4
-   ships `"distributed-core": "file:../distributed-core"` as a real dependency,
-   breaking `npm ci` for any git consumer. Fixed on SR `main` (2026-06-06) but
-   not in any tag ≤ v0.3.1, so a tag needs cutting. `platform-api` still pins
-   v0.2.4 and is still exposed.
+4. ~~**Report the `service-runtime` v0.2.4 `file:` bug upstream.**~~ ✅ Resolved
+   2026-08-16 — no upstream work was needed. The bug (`"distributed-core":
+   "file:../distributed-core"` shipped as a real dependency, unresolvable for
+   any git consumer) affects **v0.2.4 and v0.3.0 only**; it was already fixed
+   in **v0.3.1** (`8090af3`, 2026-06-06). The real action was consumer-side:
+   `platform-api` was pinned to the broken v0.2.4 and could not `npm install`
+   at all. Moved to v0.3.2. Never pin service-runtime v0.2.4 or v0.3.0.
 
 ## Blocked / deferred
 

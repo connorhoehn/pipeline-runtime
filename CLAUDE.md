@@ -86,9 +86,10 @@ transport.
 **Known upstream hazard:** `service-runtime` v0.2.4 ships
 `"distributed-core": "file:../distributed-core"` as a real dependency — a
 machine-local path that breaks `npm ci` for any consumer installing it
-from git. Fixed on service-runtime `main` (2026-06-06) but not in any tag
-≤ v0.3.1. This package no longer depends on service-runtime; `platform-api`
-still pins v0.2.4 and is still exposed.
+from git. **Fixed in service-runtime v0.3.1** (`8090af3`, 2026-06-06), which
+replaced it with a github pin. This package no longer depends on
+service-runtime at all; `platform-api` was moved v0.2.4 → v0.3.2 on
+2026-08-16. Do not pin any consumer to service-runtime v0.2.4 or v0.3.0.
 
 ## Public surface — stability classification
 

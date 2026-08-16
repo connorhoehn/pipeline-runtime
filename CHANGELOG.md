@@ -73,7 +73,7 @@ Breaking. Pre-1.0 minor bumps may break when flagged; this one does.
 
 **Recommended alongside this upgrade:** advance platform-api's own `distributed-core` pin from `b4c936fb` to v0.41.0 (`edcf6912`) so both sides agree. platform-api is 17 commits behind on an ad-hoc integration SHA; v0.41.0 is the convergence release cut specifically to end that drift.
 
-**Upstream caveat:** `service-runtime` v0.2.4 carries the `file:../distributed-core` bug described above. It is fixed on service-runtime `main` (2026-06-06) but not in any tag ≤ v0.3.1. `platform-api` still pins `service-runtime#v0.2.4` directly and is therefore still exposed to it.
+**Upstream caveat:** `service-runtime` v0.2.4 and v0.3.0 carry the `file:../distributed-core` bug described above. It was fixed in **v0.3.1** (`8090af3`, 2026-06-06). Consumers must pin v0.3.1 or later; `platform-api` was moved v0.2.4 → v0.3.2 on 2026-08-16.
 
 ---
 
@@ -86,7 +86,7 @@ Breaking. Pre-1.0 minor bumps may break when flagged; this one does.
 
 ### Note added 2026-08-16
 
-The approval state machine has no consumer in any sibling project, and duplicates `PipelineApprovalManager` in `distributed-core/applications/pipeline`, which is the wired implementation used by `PipelineExecutor` (and which additionally handles multi-approver quorum, real timers, and a per-step async lock chain). Retained pending a decision on whether to remove it. The canonical types **are** consumed — `platform-api` imports `PipelineRunStatus` and `PipelineStepStatus`.
+The approval state machine has no consumer in any sibling project, and duplicates `PipelineApprovalManager` in `distributed-core/applications/pipeline`, which is the wired implementation used by `PipelineExecutor` (and which additionally handles multi-approver quorum, real timers, and a per-step async lock chain). Removed in 0.6.0. The canonical types **are** consumed and were kept — `platform-api` imports `PipelineRunStatus` and `PipelineStepStatus`.
 
 ---
 
