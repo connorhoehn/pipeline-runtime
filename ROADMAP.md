@@ -111,7 +111,7 @@ First tagged release. Ships the complete wire:
 | wave23-b | `3978dec` | chore(deps): bump distributed-core v0.37.2 → v0.41.0 |
 | wave23-c | `c9da627` | **feat!: v0.6.0 — remove the zero-consumer approval state machine** |
 | wave23-d | `009f7fa` | docs: correct the service-runtime fix version + record consumer repoint |
-| wave24-a | *(this commit)* | **feat!: v1.0.0 — remove the singleton, lock the surface, repair coverage** |
+| wave24-a | `a755b98` | **feat!: v1.0.0 — remove the singleton, lock the surface, repair coverage** |
 
 ## Dormancy note
 
