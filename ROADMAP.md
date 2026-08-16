@@ -107,7 +107,8 @@ First tagged release. Ships the complete wire:
 | wave22-f | `ed9e4ee` | chore(deps): bump service-runtime v0.1.24 → v0.2.0 |
 | wave22-g | `ac56ee9` | chore(deps): pin reconcile — DC v0.37.0, SR v0.2.4 |
 | wave22-h | `6237e17` | chore(deps): pin reconcile #2 — DC v0.37.2 (broke the lockfile; fixed in wave23-a) |
-| wave23-a | *(this commit)* | **feat!: v0.5.0 — remove HTTP transport, drop 3 of 4 peers, repair lockfile** |
+| wave23-a | `f0be496` | **feat!: v0.5.0 — remove HTTP transport, drop 3 of 4 peers, repair lockfile** |
+| wave23-b | *(this commit)* | chore(deps): bump distributed-core v0.37.2 → v0.41.0 |
 
 ## Dormancy note
 
@@ -182,9 +183,10 @@ Priority-ranked. Items 1–2 are the dig-out; 3–4 are the follow-through.
    ("execution logic lives in distributed-core"). Recommendation: remove it in
    0.6.0, keeping the canonical types, which *are* consumed.
 
-3. **Advance the `distributed-core` pin to v0.41.0.** Currently v0.37.2; DC
-   shipped v0.38–v0.41 during the dormancy. Verify the sub-path imports in
-   `bridge-types.ts` still resolve, then align with whatever platform-api runs.
+3. ~~**Advance the `distributed-core` pin to v0.41.0.**~~ ✅ wave23-b.
+   Clean bump, no call-site changes. **Follow-on:** platform-api pins DC at
+   `b4c936fb`, 17 commits behind v0.41.0 — it should advance too so both sides
+   agree. Bundle this with the v0.5.0 repoint in item 1.
 
 4. **Report the `service-runtime` v0.2.4 `file:` bug upstream.** SR v0.2.4
    ships `"distributed-core": "file:../distributed-core"` as a real dependency,

@@ -17,13 +17,13 @@
     "lint:fix": "eslint 'src/**/*.ts' 'test/**/*.ts' --fix"
   },
   "peerDependencies": {
-    "distributed-core": "github:connorhoehn/distributed-core#e3a647b4cd586084c4bae15b30d3b881bf7ca035"
+    "distributed-core": "github:connorhoehn/distributed-core#edcf6912656548b6487e697ce36d054d6bc44762"
   },
   "devDependencies": {
     "@eslint/js": "^9.0.0",
     "@types/jest": "^30.0.0",
     "@types/node": "^22.5.0",
-    "distributed-core": "github:connorhoehn/distributed-core#e3a647b4cd586084c4bae15b30d3b881bf7ca035",
+    "distributed-core": "github:connorhoehn/distributed-core#edcf6912656548b6487e697ce36d054d6bc44762",
     "eslint": "^9.0.0",
     "jest": "^30.0.0",
     "ts-jest": "^29.4.9",

@@ -131,8 +131,8 @@ could not reach them.
 v0.5.0 shrank the package to what is actually consumed: the HTTP transport
 (3,925 LOC across source, tests, and spec) was removed along with the
 `express`, `pino`, and `service-runtime` peers. One peer remains
-(`distributed-core` v0.37.2). 22 tests pass; typecheck and lint clean;
-`npm ci` restored.
+(`distributed-core`, advanced v0.37.2 → v0.41.0 in wave23-b). 22 tests pass;
+typecheck and lint clean; `npm ci` restored.
 
 **Next:** tag v0.5.0 and repoint `platform-api`, which is pinned to `v0.4.0`
 and currently in peer conflict. Then resolve the approval-surface question.
@@ -188,18 +188,19 @@ these. Each item must satisfy the "Good-enhancement criteria" below.
 - ~~Drop `express` / `pino` / `service-runtime` peers~~ ✅
 - ~~Repair the broken lockfile~~ ✅ `npm ci` restored
 - ~~Rewrite the docs off the dead M4 mission~~ ✅ README, ROADMAP, CONSTITUTION, CLAUDE.md
+- ~~Advance the `distributed-core` pin v0.37.2 → v0.41.0~~ ✅ wave23-b, clean bump
 
 **Remaining open work:**
 
 See `ROADMAP.md` → "Open work" for the ranked list with full rationale:
 
 1. Tag v0.5.0 and repoint `platform-api` (resolves a live peer conflict).
+   Bundle in advancing platform-api's own DC pin to v0.41.0.
 2. Decide the fate of `PipelineApprovalStateMachine` (no consumer, duplicates
    DC's `PipelineApprovalManager`). Recommendation: remove in 0.6.0.
-3. Advance the `distributed-core` pin v0.37.2 → v0.41.0.
-4. Report the `service-runtime` v0.2.4 `file:../distributed-core` bug upstream.
+3. Report the `service-runtime` v0.2.4 `file:../distributed-core` bug upstream.
 
-Items 1 and 4 touch other repos and need operator sign-off before acting.
+Items 1 and 3 touch other repos and need operator sign-off before acting.
 
 ## Good-enhancement criteria
 

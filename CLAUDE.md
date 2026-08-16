@@ -71,7 +71,8 @@ No service to run — this is a library.
 
 One peer dependency; nothing is bundled.
 
-- **`distributed-core`** — pinned to `#e3a647b4` (v0.37.2). Imports via
+- **`distributed-core`** — pinned to `#edcf6912` (v0.41.0, the convergence
+  release). Imports via
   sub-paths: `PipelineRunSnapshot`/`PendingApprovalRow`/`ContextPatch`/
   `PatchResult`/`JsonPatchOperation` from
   `distributed-core/applications/pipeline`; `QueueInspector`/

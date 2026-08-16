@@ -26,6 +26,10 @@ Breaking. Pre-1.0 minor bumps may break when flagged; this one does.
 
 - **Three of four peer dependencies.** `express` and `pino` were only reachable through the removed transport. `@connorhoehn/service-runtime` was only still needed for `signEnvelope` / `verifyEnvelope` / `SERVICE_AUTH_HEADER` (transport-only) and a single `Logger` type import. `distributed-core` remains the only peer.
 
+### Changed — dependencies
+
+- **`distributed-core` peer pin v0.37.2 → v0.41.0** (`edcf6912`). No call-site changes required: v0.38.0's zero-consumer prune (diagnostics, persistence/backup, geographic, gateway state/pubsub, the `./testing` and `./dist/*` subpaths) and v0.39.0's demotion of MNS-private surface to `./persistence` + `./cluster/raft` subpaths touch none of the three surfaces this package imports (root, `applications/pipeline`, `messaging-queue`). Typecheck, build, tests, and lint all clean against v0.41.0.
+
 ### Added
 
 - **`BridgeLogger`** — a minimal structural logger interface (`info` / `error`) replacing the `Logger` type previously imported from service-runtime. A pino `Logger` satisfies it, so consumers pass the same object as before with no call-site change.
@@ -43,6 +47,8 @@ Breaking. Pre-1.0 minor bumps may break when flagged; this one does.
 ### Notes for consumers
 
 `platform-api` is the only consumer. It imports `wirePipelineBridge`, `PipelineBridge`, `PipelineRunStatus`, and `PipelineStepStatus` — none of which changed shape. The upgrade from the currently-pinned `v0.4.0` requires no code change unless `env:` was being passed to `wirePipelineBridge` (it is not).
+
+**Recommended alongside this upgrade:** advance platform-api's own `distributed-core` pin from `b4c936fb` to v0.41.0 (`edcf6912`) so both sides agree. platform-api is 17 commits behind on an ad-hoc integration SHA; v0.41.0 is the convergence release cut specifically to end that drift.
 
 **Upstream caveat:** `service-runtime` v0.2.4 carries the `file:../distributed-core` bug described above. It is fixed on service-runtime `main` (2026-06-06) but not in any tag ≤ v0.3.1. `platform-api` still pins `service-runtime#v0.2.4` directly and is therefore still exposed to it.
 
