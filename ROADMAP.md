@@ -109,7 +109,7 @@ First tagged release. Ships the complete wire:
 | wave22-h | `6237e17` | chore(deps): pin reconcile #2 — DC v0.37.2 (broke the lockfile; fixed in wave23-a) |
 | wave23-a | `f0be496` | **feat!: v0.5.0 — remove HTTP transport, drop 3 of 4 peers, repair lockfile** |
 | wave23-b | `3978dec` | chore(deps): bump distributed-core v0.37.2 → v0.41.0 |
-| wave23-c | *(this commit)* | **feat!: v0.6.0 — remove the zero-consumer approval state machine** |
+| wave23-c | `c9da627` | **feat!: v0.6.0 — remove the zero-consumer approval state machine** |
 
 ## Dormancy note
 
