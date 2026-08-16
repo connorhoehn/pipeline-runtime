@@ -7,6 +7,10 @@
 //   - `wirePipelineBridge`, which constructs the bridge at startup from
 //     a caller-supplied in-process bootstrap.
 //
+// Types only, plus wiring. Approval *lifecycle* logic is owned by
+// distributed-core (`PipelineApprovalManager`), not by this package —
+// see the 0.6.0 CHANGELOG entry.
+//
 // The HTTP transport (HTTPPipelineBridge / createWorkerRouter) was
 // removed in 0.5.0 after the `pipeline-worker` deployable was
 // decommissioned 2026-05-19 and platform-api absorbed the runtime
@@ -53,6 +57,3 @@ export {
   type PipelineApprovalRequest,
   type PipelineApprovalDecision,
 } from './types/pipeline-execution';
-export { PipelineApprovalStateMachine } from './approval/PipelineApprovalStateMachine';
-export type { ApprovalStore } from './approval/ApprovalStore';
-export { InMemoryApprovalStore } from './approval/ApprovalStore';

@@ -105,9 +105,10 @@ still pins v0.2.4 and is still exposed.
 `setPipelineBridge` / `getPipelineBridge` legacy singleton accessors
 (slated for removal in v2).
 
-**UNDECIDED:** `PipelineApprovalStateMachine`, `ApprovalStore`,
-`InMemoryApprovalStore` — shipped in 0.4.0, no consumer, duplicates DC's
-`PipelineApprovalManager`. See ROADMAP.
+Approval *lifecycle* logic is not here and should not come back:
+`PipelineApprovalStateMachine` / `ApprovalStore` were removed in 0.6.0 as a
+zero-consumer duplicate of DC's `PipelineApprovalManager`. The approval
+*types* stay — they name the data crossing `PipelineBridge.resolveApproval()`.
 
 Any change to a STABLE export ships with a handoff to `platform-api`.
 Breaking changes require a blocker first.

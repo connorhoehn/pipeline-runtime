@@ -77,10 +77,10 @@ Breaking changes require a blocker first.
 - `setPipelineBridge`, `getPipelineBridge` — singleton accessors, slated for
   removal in v2.
 
-**UNDECIDED:**
+**REMOVED (0.6.0) — do not reintroduce:**
 - `PipelineApprovalStateMachine`, `ApprovalStore`, `InMemoryApprovalStore` —
-  shipped 0.4.0, no consumer, duplicates DC's `PipelineApprovalManager`.
-  See ROADMAP open work #2.
+  zero-consumer duplicate of DC's `PipelineApprovalManager`. Approval
+  lifecycle is execution logic and belongs to `distributed-core`.
 
 ## Principles (non-negotiable)
 
@@ -92,8 +92,8 @@ Breaking changes require a blocker first.
    `?` and defaults. Removing a STABLE field requires a major bump and a
    blocker first.
 3. **Tests for everything exported.** A change to any export without a
-   corresponding test case is incomplete. 100% branch coverage target on
-   the wire path.
+   corresponding test case is incomplete. Full branch coverage on
+   `wire-bridge.ts`, the only executable code left in the package.
 4. **Handoffs on every STABLE-surface change.** Send one handoff per
    consuming agent immediately after committing — not after the next
    release, not in a batch.
@@ -104,8 +104,8 @@ Breaking changes require a blocker first.
 
 ## Anti-goals
 
-- **Don't add business logic.** Method routing and serialization only. Any
-  execution logic lives in `distributed-core` or `pipeline-worker`.
+- **Don't add business logic.** Types and wiring only. Execution logic —
+  including approval lifecycle — lives in `distributed-core`.
 - **Don't add observability libraries.** The `BridgeLogger` structural
   interface is the contract. Let consumers wire pino, OpenTelemetry, or
   prom-client themselves.
@@ -121,22 +121,22 @@ Breaking changes require a blocker first.
 
 ## Current phase
 
-**Phase R6 complete (wave23-a) — v0.5.0, recovering from a 3-month dormancy.**
+**Phase R6 complete (wave23) — v0.6.0, recovered from a 3-month dormancy.**
 
 The repo went quiet 2026-05-22 → 2026-08-16. On resuming, the docs were three
 versions stale and still described the dead M4 mission, `npm ci` was broken,
 and three commits sat past the `v0.4.0` tag unreleased where the only consumer
 could not reach them.
 
-v0.5.0 shrank the package to what is actually consumed: the HTTP transport
-(3,925 LOC across source, tests, and spec) was removed along with the
-`express`, `pino`, and `service-runtime` peers. One peer remains
-(`distributed-core`, advanced v0.37.2 → v0.41.0 in wave23-b). 22 tests pass;
-typecheck and lint clean; `npm ci` restored.
+Wave23 shrank the package to what is actually consumed. v0.5.0 removed the
+HTTP transport (3,925 LOC across source, tests, and spec) along with the
+`express`, `pino`, and `service-runtime` peers, and repaired the lockfile.
+v0.6.0 removed the zero-consumer approval state machine. One peer remains
+(`distributed-core` v0.41.0). What is left is the `PipelineBridge` interface,
+the canonical types, and `wirePipelineBridge` — 7 tests, all green; typecheck,
+lint, build, and `npm ci` clean.
 
-**Next:** tag v0.5.0 and repoint `platform-api`, which is pinned to `v0.4.0`
-and currently in peer conflict. Then resolve the approval-surface question.
-See `ROADMAP.md` "Open work" for the ranked list.
+**Next:** see `ROADMAP.md` "Open work".
 
 ## Daily cap
 
@@ -189,6 +189,7 @@ these. Each item must satisfy the "Good-enhancement criteria" below.
 - ~~Repair the broken lockfile~~ ✅ `npm ci` restored
 - ~~Rewrite the docs off the dead M4 mission~~ ✅ README, ROADMAP, CONSTITUTION, CLAUDE.md
 - ~~Advance the `distributed-core` pin v0.37.2 → v0.41.0~~ ✅ wave23-b, clean bump
+- ~~Remove the zero-consumer approval state machine~~ ✅ wave23-c (v0.6.0)
 
 **Remaining open work:**
 
@@ -196,11 +197,9 @@ See `ROADMAP.md` → "Open work" for the ranked list with full rationale:
 
 1. Tag v0.5.0 and repoint `platform-api` (resolves a live peer conflict).
    Bundle in advancing platform-api's own DC pin to v0.41.0.
-2. Decide the fate of `PipelineApprovalStateMachine` (no consumer, duplicates
-   DC's `PipelineApprovalManager`). Recommendation: remove in 0.6.0.
-3. Report the `service-runtime` v0.2.4 `file:../distributed-core` bug upstream.
+2. Report the `service-runtime` v0.2.4 `file:../distributed-core` bug upstream.
 
-Items 1 and 3 touch other repos and need operator sign-off before acting.
+Both items touch other repos and need operator sign-off before acting.
 
 ## Good-enhancement criteria
 
@@ -215,12 +214,11 @@ An item earns a self-driven task if it satisfies **all four**:
 ## User-facing framing guidance
 
 For `mark_task_done` summaries: the "user" here is the **consuming application
-developer** (today: whoever wires `platform-api` or `pipeline-worker` to this
-library). User-impact sentences read like:
+developer** (today: whoever wires `platform-api` to this library). User-impact sentences read like:
 
 - "Consumer apps can now ___ without ___."
 - "Consumers no longer need to ___ manually."
-- "platform-api and pipeline-worker can now share ___ without ___."
+- "platform-api can now share ___ with distributed-core without ___."
 
 Avoid: module names, LOC counts, SHA references in the first sentence. Those
 belong in the technical detail section.

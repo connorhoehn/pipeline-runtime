@@ -11,6 +11,29 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.6.0] — 2026-08-16
+
+Breaking. Pre-1.0 minor bumps may break when flagged; this one does.
+
+### Removed
+
+- **`PipelineApprovalStateMachine`, `ApprovalStore`, `InMemoryApprovalStore`** (shipped in 0.4.0, never consumed). Three reasons to cut rather than keep:
+  - **No consumer.** A search across every sibling project found zero call sites. platform-api's `/api/approvals` route is unrelated — it is a decisions-renderer log backed by `approvalRepo`, not pipeline approvals.
+  - **Duplicates the owner.** `distributed-core/applications/pipeline/PipelineApprovalManager` is the wired implementation `PipelineExecutor` actually uses, and it handles strictly more: multi-approver quorum (`approvers` / `requiredCount`), real timers, and a per-step async lock chain. This package's version was a single-approver reimplementation with a caller-driven `checkTimeouts()` sweep.
+  - **Violates this package's own charter.** The Constitution assigns execution logic to `distributed-core` ("Don't add business logic"). Approval lifecycle is execution logic.
+
+  Recoverable from git history at tag `v0.5.0`.
+
+### Kept
+
+- **`PipelineApprovalRequest` / `PipelineApprovalDecision` types.** Pure type declarations aligned with the event-catalog `pipeline.approval.requested` / `pipeline.approval.recorded` schemas. They describe the shape crossing `PipelineBridge.resolveApproval()`, which remains part of the interface. Removing the lifecycle logic does not remove the need to name its data.
+
+### Notes for consumers
+
+No impact on `platform-api` — it never imported the removed surface.
+
+---
+
 ## [0.5.0] — 2026-08-16
 
 Breaking. Pre-1.0 minor bumps may break when flagged; this one does.

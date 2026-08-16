@@ -1,6 +1,6 @@
 {
   "name": "@connorhoehn/pipeline-runtime",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Shared pipeline contract — PipelineBridge interface, canonical pipeline types, and in-process bridge wiring. Consumed by platform-api.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

@@ -108,7 +108,8 @@ First tagged release. Ships the complete wire:
 | wave22-g | `ac56ee9` | chore(deps): pin reconcile — DC v0.37.0, SR v0.2.4 |
 | wave22-h | `6237e17` | chore(deps): pin reconcile #2 — DC v0.37.2 (broke the lockfile; fixed in wave23-a) |
 | wave23-a | `f0be496` | **feat!: v0.5.0 — remove HTTP transport, drop 3 of 4 peers, repair lockfile** |
-| wave23-b | *(this commit)* | chore(deps): bump distributed-core v0.37.2 → v0.41.0 |
+| wave23-b | `3978dec` | chore(deps): bump distributed-core v0.37.2 → v0.41.0 |
+| wave23-c | *(this commit)* | **feat!: v0.6.0 — remove the zero-consumer approval state machine** |
 
 ## Dormancy note
 
@@ -163,6 +164,8 @@ Removal itself is a v2 item.
 - [x] Drop `express`, `pino`, `@connorhoehn/service-runtime` peers
 - [x] Add `BridgeLogger` structural logger to replace service-runtime's `Logger`
 - [x] Repair the lockfile (`npm ci` was failing on both drift and a damaged node)
+- [x] Advance the `distributed-core` pin v0.37.2 → v0.41.0 (wave23-b)
+- [x] Remove the zero-consumer approval state machine (wave23-c, v0.6.0)
 
 ## Open work
 
@@ -174,14 +177,9 @@ Priority-ranked. Items 1–2 are the dig-out; 3–4 are the follow-through.
    v0.2.4 — a live peer conflict. v0.5.0 drops the SR peer entirely and moves
    DC to v0.37.2, which resolves it.
 
-2. **Decide the fate of `PipelineApprovalStateMachine`.** Shipped in 0.4.0
-   with no consumer. It duplicates `PipelineApprovalManager` in
-   `distributed-core/applications/pipeline` — the wired implementation used by
-   `PipelineExecutor`, which additionally handles multi-approver quorum
-   (`approvers` / `requiredCount`), real timers, and a per-step async lock
-   chain. This package's Constitution forbids business logic
-   ("execution logic lives in distributed-core"). Recommendation: remove it in
-   0.6.0, keeping the canonical types, which *are* consumed.
+2. ~~**Decide the fate of `PipelineApprovalStateMachine`.**~~ ✅ wave23-c —
+   removed in 0.6.0 as a zero-consumer duplicate of DC's
+   `PipelineApprovalManager`. The approval *types* were kept.
 
 3. ~~**Advance the `distributed-core` pin to v0.41.0.**~~ ✅ wave23-b.
    Clean bump, no call-site changes. **Follow-on:** platform-api pins DC at
@@ -205,7 +203,7 @@ Priority-ranked. Items 1–2 are the dig-out; 3–4 are the follow-through.
 
 - All STABLE exports locked (no signature changes without a major bump).
 - `platform-api` consuming a tagged release that matches its own peer pins.
-- Approval-surface question resolved (open work #2).
+- Approval-surface question resolved. ✅ wave23-c
 - Phase R2 complete (no local mirrors). ✅ wave18-a
 - Phase R3 complete (no singleton accessors — v2 item, slated for removal).
 - Phase R6 complete (surface shrunk to what is consumed). ✅ wave23-a
