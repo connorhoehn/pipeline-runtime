@@ -1,53 +1,45 @@
 # pipeline-runtime — agent context
 
-Shared pipeline-bridge wire. Owns the `PipelineBridge` interface that
-`platform-api` and `pipeline-worker` both implement — one as client
-(remote-mode), one as server. The library half of the M4 platform
-milestone: enables today's in-process execution and tomorrow's
-extracted-runtime split without changing call sites.
+Shared pipeline contract for the in-process pipeline tier. Owns the
+`PipelineBridge` interface and the canonical pipeline types that
+`platform-api` and `distributed-core` both speak, plus `wirePipelineBridge`,
+the startup wiring that constructs the bridge.
 
-**Read `.agent/CONSTITUTION.md` first** — agent's north star and
-backlog priorities. Read `ROADMAP.md` for what's shipped and queued
-toward v1.0.
+**Read `.agent/CONSTITUTION.md` first** — agent's north star and backlog
+priorities. Read `ROADMAP.md` for what's shipped and queued toward v1.0.
 
 ## Architecture in one paragraph
 
-The library exports a single interface (`PipelineBridge`, 16 methods
-covering trigger / run lifecycle / approvals / paused-context patches /
-inspector / DLQ / dashboard) plus two halves of the wire that implement
-it. `HTTPPipelineBridge` is the client: each method serializes its
-args, POSTs `/internal/pipeline/<methodName>` against
-`PIPELINE_WORKER_URL`, and returns the JSON `result` (or throws
-`BridgeRpcError`). `createWorkerRouter` is the server: an Express
-`Router` that mounts those same paths, invokes the underlying
-in-process bridge (the executor host's bootstrap), and serializes
-the response. `wirePipelineBridge(opts)` is the env-var-gated
-selector — if `PIPELINE_WORKER_URL` is set it builds the HTTP client;
-otherwise it invokes the caller's `inProcessBootstrap` callback to
-construct an in-process bridge from whatever local plumbing the host
-has (DC `PipelineModule`, repositories, etc. — that's app code, so it
-stays in the consumer). Optional HMAC signing via
-`@connorhoehn/service-runtime`'s `signEnvelope` / `verifyEnvelope`
-protects the wire when shared with the public internet. Optional
-`onRequestStart` / `onRequestEnd` hooks let the consumer attach
-OpenTelemetry, prom-client, or any other observability stack
-without this package taking a hard dep on instrumentation.
+This is a types-and-wiring library with no transport and no service to
+run. It exports the `PipelineBridge` interface (trigger / run lifecycle /
+approvals / paused-context patches / inspector / DLQ / dashboard), the
+canonical `PipelineRun` / `PipelineStep` / `PipelineContext` /
+`PipelineResult` types, and `wirePipelineBridge(opts)` — which invokes the
+caller's `inProcessBootstrap` callback to construct a bridge from whatever
+local plumbing the host has (DC `PipelineModule`, repositories, etc. —
+that's app code, so it stays in the consumer) and returns `{mode, ready,
+shutdown}`. Logging is accepted structurally via the `BridgeLogger`
+interface so this package depends on no logging library.
 
 ## Platform position
 
-pipeline-runtime is the **wire library for the M4 platform milestone**
-— the future split of the in-process pipeline executor (today embedded
-in `platform-api`) into a standalone `pipeline-worker` deployable.
-Both halves of that split depend on this package:
+The M4 milestone — extracting the pipeline executor into a standalone
+`pipeline-worker` deployable — **was abandoned**. The worker was
+decommissioned 2026-05-19 and `platform-api` absorbed the pipeline runtime
+in-process. The HTTP transport this package carried for that split
+(`HTTPPipelineBridge` / `createWorkerRouter`) was removed in 0.5.0; it is
+recoverable from git history at tag `v0.4.0` if a scale-driven split ever
+returns.
 
-| Consumer | Role | Status |
+What remains is a shared contract between two in-process neighbours:
+
+| Consumer | What they import | Status |
 |---|---|---|
-| `platform-api` | Imports `HTTPPipelineBridge` for remote-mode; today still defaults to in-process via `wirePipelineBridge`'s fallback. | Migrating |
-| `pipeline-worker` | Imports `createWorkerRouter` to host the server side of the wire. | Wiring |
+| `platform-api` | `wirePipelineBridge`, `PipelineBridge`, `PipelineRunStatus`, `PipelineStepStatus` | Live — the only consumer |
 
-`distributed-core` never depends on this package — it owns the
-in-process bridge implementations (PipelineExecutor, Raft SM) that
-the worker side wraps.
+`distributed-core` never depends on this package — it owns the in-process
+bridge implementations (`PipelineExecutor`, `PipelineApprovalManager`,
+Raft SM) that platform-api's bootstrap wraps.
 
 ## Workflow conventions
 
@@ -59,13 +51,16 @@ the worker side wraps.
   via ESLint rule — see `eslint.config.mjs`).
 - **Pre-1.0 pinning.** Consumers pin specifically (no `^` ranges)
   until 1.0. Bump the package version on every release-worthy change.
+- **Tag every release.** `v0.4.0` shipped with three follow-up commits
+  that were never tagged, so the only consumer could not reach them.
+  Bumping the version without tagging is a no-op for consumers.
 
 ## Local dev
 
 ```bash
 npm install
 npm run build       # tsc → dist/
-npm test            # jest, 4 suites, 75 tests today
+npm test            # jest, 2 suites, 22 tests today
 npm run typecheck   # tsc --noEmit
 npm run lint        # eslint on src/ + test/
 ```
@@ -74,47 +69,47 @@ No service to run — this is a library.
 
 ## Dependencies
 
-All transitively-used types come from peer dependencies; nothing is
-bundled. Peers:
+One peer dependency; nothing is bundled.
 
-- **`distributed-core`** — currently `github:connorhoehn/distributed-core#v0.20.0`.
-  Imports via sub-paths: `PipelineRunSnapshot`/`PendingApprovalRow` from
-  `distributed-core/applications/pipeline`; `QueueInspector`/`DeadLetterQueue`
-  from `distributed-core/messaging-queue`; `BusEvent`/`ApplicationModuleDashboardData`
-  from the main index. `ContextPatch`, `PatchResult`, `JsonPatchOperation` are also
-  imported directly from `distributed-core/applications/pipeline` (Phase R2 complete,
-  wave18-a — no local mirrors remain in `src/bridge-types.ts`).
-- **`@connorhoehn/service-runtime`** — pinned to `#v0.1.24`. Source of
-  `signEnvelope` / `verifyEnvelope` for HMAC, `SERVICE_AUTH_HEADER` constant
-  (`X-Service-Auth`), and the re-exported `Logger` type (used in worker-router and
-  wire-bridge — avoids direct pino type import). As of v0.1.24, `verifyEnvelope`
-  throws on missing/empty/whitespace secret; `createWorkerRouter` mirrors this
-  at wiring time so misconfiguration surfaces at server-boot rather than per
-  request.
-- **`express`** — `^4.0.0`. `createWorkerRouter` returns an Express
-  `Router`.
-- **`pino`** — `^9.0.0`. Loggers passed in by the consumer.
+- **`distributed-core`** — pinned to `#e3a647b4` (v0.37.2). Imports via
+  sub-paths: `PipelineRunSnapshot`/`PendingApprovalRow`/`ContextPatch`/
+  `PatchResult`/`JsonPatchOperation` from
+  `distributed-core/applications/pipeline`; `QueueInspector`/
+  `DeadLetterQueue` from `distributed-core/messaging-queue`;
+  `BusEvent`/`ApplicationModuleDashboardData` from the main index.
+
+`express`, `pino`, and `@connorhoehn/service-runtime` were dropped as
+peers in 0.5.0 — all three were only reachable through the removed HTTP
+transport.
+
+**Known upstream hazard:** `service-runtime` v0.2.4 ships
+`"distributed-core": "file:../distributed-core"` as a real dependency — a
+machine-local path that breaks `npm ci` for any consumer installing it
+from git. Fixed on service-runtime `main` (2026-06-06) but not in any tag
+≤ v0.3.1. This package no longer depends on service-runtime; `platform-api`
+still pins v0.2.4 and is still exposed.
 
 ## Public surface — stability classification
 
 **STABLE (locked for v1.0, additive changes only):** `PipelineBridge`,
-`PipelineBridgeMetrics`, `HTTPPipelineBridge`,
-`HTTPPipelineBridgeOptions`, `BridgeRpcError`, `BridgeRetryOptions`,
-`BridgeRequestStartEvent`, `BridgeRequestEndEvent`,
-`createWorkerRouter`, `WorkerRouterOptions`,
-`WorkerRequestStartEvent`, `WorkerRequestEndEvent`,
-`wirePipelineBridge`, `WirePipelineBridgeOptions`,
-`WirePipelineBridgeResult`, `InProcessBootstrap`,
-`ContextPatch`, `PatchResult`, `JsonPatchOperation`,
-`BusEvent`, `PipelineRunSnapshot`, `PendingApprovalRow`.
+`PipelineBridgeMetrics`, `wirePipelineBridge`, `WirePipelineBridgeOptions`,
+`WirePipelineBridgeResult`, `InProcessBootstrap`, `BridgeLogger`,
+`PipelineRun`, `PipelineRunStatus`, `PipelineStep`, `PipelineStepStatus`,
+`PipelineContext`, `PipelineResult`, `PipelineApprovalRequest`,
+`PipelineApprovalDecision`.
 
-**INTERNAL (subject to change without major bump):**
+**INTERNAL (subject to change without major bump):** `BusEvent`,
+`PipelineRunSnapshot`, `ContextPatch`, `PatchResult`, `JsonPatchOperation`,
+`PendingApprovalRow` (convenience re-exports from distributed-core);
 `setPipelineBridge` / `getPipelineBridge` legacy singleton accessors
 (slated for removal in v2).
 
-Any change to a STABLE export ships with a handoff to each consuming
-agent (`platform-api`, `pipeline-worker`). Breaking changes require a
-blocker first.
+**UNDECIDED:** `PipelineApprovalStateMachine`, `ApprovalStore`,
+`InMemoryApprovalStore` — shipped in 0.4.0, no consumer, duplicates DC's
+`PipelineApprovalManager`. See ROADMAP.
+
+Any change to a STABLE export ships with a handoff to `platform-api`.
+Breaking changes require a blocker first.
 
 ## Hub coordination
 

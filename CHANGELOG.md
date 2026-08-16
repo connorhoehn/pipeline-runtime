@@ -11,6 +11,56 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.5.0] — 2026-08-16
+
+Breaking. Pre-1.0 minor bumps may break when flagged; this one does.
+
+### Removed
+
+- **The HTTP transport surface, deprecated since 0.3.3.** It existed to serve the M4 split of the pipeline executor into a standalone `pipeline-worker` deployable. That worker was decommissioned 2026-05-19 and `platform-api` absorbed the runtime in-process; the surface has had no consumer since. A repo-wide search across all sibling projects confirmed zero call sites before removal.
+  - `HTTPPipelineBridge`, `HTTPPipelineBridgeOptions`, `BridgeRpcError`, `BridgeRetryOptions`, `BridgeRequestStartEvent`, `BridgeRequestEndEvent` (`src/http-bridge.ts`, 670 LOC).
+  - `createWorkerRouter`, `WorkerRouterOptions`, `WorkerRequestStartEvent`, `WorkerRequestEndEvent` (`src/worker-router.ts`, 508 LOC).
+  - The remote branch of `wirePipelineBridge` and its four `PIPELINE_WORKER_*` env vars.
+  - `docs/wire-v1.md`, and 2,747 LOC of transport tests.
+  - Everything above is recoverable from git history at tag `v0.4.0` if a scale-driven split ever returns.
+
+- **Three of four peer dependencies.** `express` and `pino` were only reachable through the removed transport. `@connorhoehn/service-runtime` was only still needed for `signEnvelope` / `verifyEnvelope` / `SERVICE_AUTH_HEADER` (transport-only) and a single `Logger` type import. `distributed-core` remains the only peer.
+
+### Added
+
+- **`BridgeLogger`** — a minimal structural logger interface (`info` / `error`) replacing the `Logger` type previously imported from service-runtime. A pino `Logger` satisfies it, so consumers pass the same object as before with no call-site change.
+
+### Changed
+
+- **`WirePipelineBridgeResult.mode`** narrowed from `'remote' | 'in-process' | 'unwired'` to `'in-process' | 'unwired'`.
+- **`WirePipelineBridgeOptions.env`** removed — it existed only to override the `PIPELINE_WORKER_*` lookups.
+- **`WirePipelineBridgeOptions.log`** is now typed `BridgeLogger` instead of service-runtime's `Logger`.
+
+### Fixed
+
+- **`npm ci` was broken.** Two causes, both now resolved. The lockfile had drifted out of sync with `package.json` (lock at distributed-core 0.37.0, manifest at 0.37.2 — introduced by `6237e17`, which edited the manifest without regenerating the lock). Separately, the lockfile was structurally damaged: `service-runtime` v0.2.4 ships `"distributed-core": "file:../distributed-core"` as a real dependency, a machine-local path that produces an unresolvable link node (`Cannot destructure property 'package' of 'node.target'`) for any consumer installing it from git. Dropping the service-runtime peer removes the damaged node; the lockfile was regenerated from clean.
+
+### Notes for consumers
+
+`platform-api` is the only consumer. It imports `wirePipelineBridge`, `PipelineBridge`, `PipelineRunStatus`, and `PipelineStepStatus` — none of which changed shape. The upgrade from the currently-pinned `v0.4.0` requires no code change unless `env:` was being passed to `wirePipelineBridge` (it is not).
+
+**Upstream caveat:** `service-runtime` v0.2.4 carries the `file:../distributed-core` bug described above. It is fixed on service-runtime `main` (2026-06-06) but not in any tag ≤ v0.3.1. `platform-api` still pins `service-runtime#v0.2.4` directly and is therefore still exposed to it.
+
+---
+
+## [0.4.0] — 2026-05-21
+
+### Added
+
+- **`PipelineApprovalStateMachine` + `ApprovalStore` / `InMemoryApprovalStore`** — in-process approval lifecycle management.
+- **Canonical pipeline types** (`PipelineRun`, `PipelineStep`, `PipelineContext`, `PipelineResult`, and the approval request/decision shapes) as shared ground truth across the pipeline tier.
+
+### Note added 2026-08-16
+
+The approval state machine has no consumer in any sibling project, and duplicates `PipelineApprovalManager` in `distributed-core/applications/pipeline`, which is the wired implementation used by `PipelineExecutor` (and which additionally handles multi-approver quorum, real timers, and a per-step async lock chain). Retained pending a decision on whether to remove it. The canonical types **are** consumed — `platform-api` imports `PipelineRunStatus` and `PipelineStepStatus`.
+
+---
+
 ## [0.3.3] — 2026-05-19
 
 ### Deprecated

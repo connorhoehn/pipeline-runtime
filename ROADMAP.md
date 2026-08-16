@@ -1,20 +1,20 @@
 # pipeline-runtime Roadmap
 
-> Authoritative source. Written 2026-05-16 as part of the M4 platform bootstrap.
-> pipeline-runtime is the **wire library** for the M4 platform milestone — the
-> future split of the in-process pipeline executor (today embedded in `platform-api`)
-> into a standalone `pipeline-worker` deployable.
+> Authoritative source. Written 2026-05-16 as part of the M4 platform bootstrap;
+> rewritten 2026-08-16 after M4 was abandoned.
+> pipeline-runtime is the **shared pipeline contract** for the in-process
+> pipeline tier — the `PipelineBridge` interface, the canonical pipeline types,
+> and the startup wiring that constructs the bridge.
 
 ## Charter (one paragraph)
 
-pipeline-runtime owns the `PipelineBridge` interface (16 methods: trigger,
-run lifecycle, approvals, paused-context patches, inspector, DLQ, dashboard)
-plus the two halves of the wire that implement it. The library solves one
-problem: both `platform-api` (the M4 owner side) and the future `pipeline-worker`
-(the M4 extracted-runtime side) must speak the same RPC wire without coupling
-directly to each other. This package is that wire. It is small, stable, and
-dependency-light by design — today's in-process path and tomorrow's extracted
-runtime share call sites.
+pipeline-runtime owns the `PipelineBridge` interface (trigger, run lifecycle,
+approvals, paused-context patches, inspector, DLQ, dashboard), the canonical
+`PipelineRun` / `PipelineStep` / `PipelineContext` / `PipelineResult` types,
+and `wirePipelineBridge`. It solves one problem: `platform-api`'s route layer
+and `distributed-core`'s executor need a single agreed shape to pass pipeline
+state through, owned by neither of them. It is small, stable, and
+dependency-light by design — one peer dependency, no transport, no service.
 
 ## Platform milestone context
 
@@ -22,12 +22,15 @@ runtime share call sites.
 M1: event-catalog    — cross-service event declaration & validation   [landed]
 M2: message-queue    — durable SQS-style backbone                     [in flight]
 M3: gateway split    — edge-gateway + realtime-fanout                  [queued]
-M4: pipeline-worker  — extract in-process executor into standalone     [this repo's target]
+M4: pipeline-worker  — extract in-process executor into standalone     [ABANDONED]
 ```
 
-pipeline-runtime gates M4. `platform-api` imports it today for remote-mode
-readiness; `pipeline-worker` will import it to mount the server side of the
-wire. Until M4 ships, this library is pre-production but actively used.
+**M4 was abandoned.** The `pipeline-worker` deployable was decommissioned
+2026-05-19 (`websocket-gateway` commit `7676f4a`) and `platform-api` absorbed
+the pipeline runtime in-process via `wirePipelineBridge({inProcessBootstrap})`.
+This package no longer gates a milestone; it is a live contract library with
+one consumer. The HTTP transport built for M4 was removed in 0.5.0 and is
+recoverable from git history at tag `v0.4.0`.
 
 ## Version baseline — v0.1.0 (wave8-a, 2026-05-??)
 
@@ -95,8 +98,25 @@ First tagged release. Ships the complete wire:
 | wave20-b | `4b28570` | chore: bump service-runtime peer v0.1.14 → v0.1.18; v0.3.1 |
 | wave20-c | `17b05bb` | docs(constitution): refresh current-phase — v0.3.1, sr v0.1.18, dc v0.20.0 |
 | wave21-a | `9f9e665` | feat(worker-router): startup secret guard + bump service-runtime v0.1.18 → v0.1.24; v0.3.2 |
+| wave21-b | `f2f3c16` | docs: wave21-a SHA fixup + wave20-b/c catch-up |
+| wave22-a | `9f9da86` | release: v0.3.3 — deprecate HTTP transport surface (pipeline-worker decommissioned) |
+| wave22-b | `156d2a0` | fix(deps): bump distributed-core v0.20.0 → v0.31.0 |
+| wave22-c | `83b71d5` | feat(types): canonical PipelineRun/Step/Context/Result types |
+| wave22-d | `3ea278f` | feat(approval): PipelineApprovalStateMachine + ApprovalStore |
+| wave22-e | `b334478` | release: v0.4.0 — approval state machine |
+| wave22-f | `ed9e4ee` | chore(deps): bump service-runtime v0.1.24 → v0.2.0 |
+| wave22-g | `ac56ee9` | chore(deps): pin reconcile — DC v0.37.0, SR v0.2.4 |
+| wave22-h | `6237e17` | chore(deps): pin reconcile #2 — DC v0.37.2 (broke the lockfile; fixed in wave23-a) |
+| wave23-a | *(this commit)* | **feat!: v0.5.0 — remove HTTP transport, drop 3 of 4 peers, repair lockfile** |
 
-Current HEAD: `9f9e665`
+## Dormancy note
+
+No commits between **2026-05-22** and **2026-08-16** (~3 months). During that
+window the ecosystem moved: `distributed-core` advanced v0.37.2 → v0.41.0,
+`service-runtime` v0.2.4 → v0.3.1 (with a subpath-convention change in v0.3.0),
+and `platform-api` continued shipping through 2026-06-13. Waves 22-f through
+22-h were committed but **never tagged**, so `platform-api` — pinned at
+`v0.4.0` — could not reach them.
 
 ## Near-term queue (pre-v1.0)
 
@@ -135,18 +155,56 @@ Removal itself is a v2 item.
 - [x] docs/wire-v1.md versioned wire spec (commit f7088ae)
 - [x] v0.2.1 tag pushed on origin (commit 3688879)
 
+### Phase R6: Shrink to the consumed surface (v0.5.0) ✅
+- [x] Remove `http-bridge.ts` + `worker-router.ts` and their tests (3,925 LOC total)
+- [x] Remove the remote branch of `wirePipelineBridge` and the `PIPELINE_WORKER_*` env vars
+- [x] Remove `docs/wire-v1.md`
+- [x] Drop `express`, `pino`, `@connorhoehn/service-runtime` peers
+- [x] Add `BridgeLogger` structural logger to replace service-runtime's `Logger`
+- [x] Repair the lockfile (`npm ci` was failing on both drift and a damaged node)
+
+## Open work
+
+Priority-ranked. Items 1–2 are the dig-out; 3–4 are the follow-through.
+
+1. **Tag v0.5.0 and repoint `platform-api`.** platform-api pins `v0.4.0`,
+   whose peer block demands `distributed-core` v0.31.0 / `service-runtime`
+   v0.1.24 while platform-api actually runs DC `b4c936fb` (~v0.37+) and SR
+   v0.2.4 — a live peer conflict. v0.5.0 drops the SR peer entirely and moves
+   DC to v0.37.2, which resolves it.
+
+2. **Decide the fate of `PipelineApprovalStateMachine`.** Shipped in 0.4.0
+   with no consumer. It duplicates `PipelineApprovalManager` in
+   `distributed-core/applications/pipeline` — the wired implementation used by
+   `PipelineExecutor`, which additionally handles multi-approver quorum
+   (`approvers` / `requiredCount`), real timers, and a per-step async lock
+   chain. This package's Constitution forbids business logic
+   ("execution logic lives in distributed-core"). Recommendation: remove it in
+   0.6.0, keeping the canonical types, which *are* consumed.
+
+3. **Advance the `distributed-core` pin to v0.41.0.** Currently v0.37.2; DC
+   shipped v0.38–v0.41 during the dormancy. Verify the sub-path imports in
+   `bridge-types.ts` still resolve, then align with whatever platform-api runs.
+
+4. **Report the `service-runtime` v0.2.4 `file:` bug upstream.** SR v0.2.4
+   ships `"distributed-core": "file:../distributed-core"` as a real dependency,
+   breaking `npm ci` for any git consumer. Fixed on SR `main` (2026-06-06) but
+   not in any tag ≤ v0.3.1, so a tag needs cutting. `platform-api` still pins
+   v0.2.4 and is still exposed.
+
 ## Blocked / deferred
 
 - **Cross-region / multi-worker** — not on the roadmap. Single-region,
-  single-worker-process model until the platform scales past current capacity.
+  single-process model.
+- **Re-splitting the executor** — M4 is abandoned. If it ever returns, the
+  transport is recoverable from tag `v0.4.0` rather than rewritten.
 
 ## v1.0 definition of done
 
 - All STABLE exports locked (no signature changes without a major bump).
-- `platform-api` consuming `HTTPPipelineBridge` in production-path (not just
-  a flag-gated code path).
-- `pipeline-worker` consuming `createWorkerRouter` in its bootstrap.
-- 100% branch coverage on the wire (client + server + selector). ✅ wave17
+- `platform-api` consuming a tagged release that matches its own peer pins.
+- Approval-surface question resolved (open work #2).
 - Phase R2 complete (no local mirrors). ✅ wave18-a
 - Phase R3 complete (no singleton accessors — v2 item, slated for removal).
+- Phase R6 complete (surface shrunk to what is consumed). ✅ wave23-a
 - Handoffs sent to all consumers on any STABLE-surface change.

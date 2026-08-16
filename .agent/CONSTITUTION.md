@@ -6,84 +6,88 @@
 
 ## Mission
 
-Be the shared wire library for the M4 platform milestone. Own the
-`PipelineBridge` interface, the HTTP client that serializes across it, the
-Express router that hosts the server side, and the env-var-gated selector
-that picks between them. Keep the surface small, stable, and free of
-unnecessary dependencies so that both `platform-api` (the owner-side today)
-and `pipeline-worker` (the extracted-runtime, once it ships) can depend on
-this package without dragging in runtime complexity.
+Be the shared pipeline contract for the in-process pipeline tier. Own the
+`PipelineBridge` interface, the canonical pipeline types, and the startup
+wiring that constructs the bridge. Keep the surface small, stable, and free
+of unnecessary dependencies so `platform-api` can depend on this package
+without dragging in runtime complexity.
+
+**The M4 milestone this package was founded to serve is dead.** The
+`pipeline-worker` deployable was decommissioned 2026-05-19; platform-api
+absorbed the runtime in-process. The HTTP transport was removed in 0.5.0.
+Do not rebuild it speculatively — if a split ever returns, recover it from
+git history at tag `v0.4.0`.
 
 ## Scope
 
 **This project IS:**
 - A TypeScript library (`@connorhoehn/pipeline-runtime`).
-- The owner of the `PipelineBridge` interface and its wire contract
-  (`POST /internal/pipeline/<methodName>`).
-- The source of `HTTPPipelineBridge` (client) and `createWorkerRouter` (server).
-- The source of `wirePipelineBridge`, the env-var selector.
-- The keeper of HMAC signing integration via `service-runtime`.
-- The keeper of observability hooks (`onRequestStart`, `onRequestEnd`).
+- The owner of the `PipelineBridge` interface.
+- The owner of the canonical pipeline types (`PipelineRun`, `PipelineStep`,
+  `PipelineContext`, `PipelineResult`, and the approval request/decision shapes).
+- The source of `wirePipelineBridge`, the startup wiring.
 
 **This project IS NOT:**
 - A runtime service. There is nothing to run; it is a library.
-- The owner of in-process bridge implementations (PipelineExecutor, Raft SM).
-  Those live in `distributed-core`; the worker side wraps them.
+- A transport. There is no wire, no router, no client. Removed in 0.5.0.
+- The owner of in-process bridge implementations (PipelineExecutor,
+  PipelineApprovalManager, Raft SM). Those live in `distributed-core`;
+  platform-api's bootstrap wraps them.
 - A schema registry or event catalog. Cross-service event declarations belong
   to `event-catalog`.
-- A job queue or scheduler. Execution logic stays in `pipeline-worker` once
-  that split lands.
+- A job queue or scheduler.
 - A multi-tenant or multi-region system. Single-platform model throughout.
 
 ## Cross-platform position
 
 ```
-platform-api  ──uses──► HTTPPipelineBridge (client)   ┐
-                                                        │ pipeline-runtime owns the wire
-pipeline-worker ──uses──► createWorkerRouter (server)  ┘
-
-distributed-core ──────► PipelineExecutor / Raft SM (server-side impl, NOT owned here)
+platform-api ──uses──► PipelineBridge + canonical types + wirePipelineBridge
+                       (this package: the agreed shape, owned by neither side)
+                 │
+                 └────► PipelineExecutor / PipelineApprovalManager / Raft SM
+                        (distributed-core — the implementation, NOT owned here)
 ```
 
 `distributed-core` never depends on this package. This package takes
-`distributed-core` types as peer deps only.
+`distributed-core` types as a peer dep only.
 
 ## Consumers (cross-repo contracts owned here)
 
 | Consumer | What they import | Status |
 |---|---|---|
-| `platform-api` | `wirePipelineBridge`, `HTTPPipelineBridge`, `BridgeRpcError` | Migrating |
-| `pipeline-worker` | `createWorkerRouter`, `WorkerRouterOptions` | Not yet bootstrapped |
+| `platform-api` | `wirePipelineBridge`, `PipelineBridge`, `PipelineRunStatus`, `PipelineStepStatus` | Live — the only consumer |
 
-Any change to a STABLE export **requires a handoff** to each of the above
-agents. Breaking changes require a blocker first.
+Any change to a STABLE export **requires a handoff** to `platform-api`.
+Breaking changes require a blocker first.
 
 ## Stability classification
 
 **STABLE (locked for v1.0 — additive changes only):**
-`PipelineBridge`, `PipelineBridgeMetrics`, `HTTPPipelineBridge`,
-`HTTPPipelineBridgeOptions`, `BridgeRpcError`, `BridgeRetryOptions`,
-`BridgeRequestStartEvent`, `BridgeRequestEndEvent`, `createWorkerRouter`,
-`WorkerRouterOptions`, `WorkerRequestStartEvent`, `WorkerRequestEndEvent`,
-`wirePipelineBridge`, `WirePipelineBridgeOptions`, `WirePipelineBridgeResult`,
-`InProcessBootstrap`, `ContextPatch`, `PatchResult`, `JsonPatchOperation`,
-`BusEvent`, `PipelineRunSnapshot`, `PendingApprovalRow`.
-
-Note: `ContextPatch`, `PatchResult`, and `JsonPatchOperation` are imported
-directly from `distributed-core/applications/pipeline` (Phase R2 complete,
-wave18-a). `BusEvent`, `PipelineRunSnapshot`, and `PendingApprovalRow` are
-imported from their respective DC sub-paths. No local mirrors remain in
-`src/bridge-types.ts`.
+`PipelineBridge`, `PipelineBridgeMetrics`, `wirePipelineBridge`,
+`WirePipelineBridgeOptions`, `WirePipelineBridgeResult`, `InProcessBootstrap`,
+`BridgeLogger`, `PipelineRun`, `PipelineRunStatus`, `PipelineStep`,
+`PipelineStepStatus`, `PipelineContext`, `PipelineResult`,
+`PipelineApprovalRequest`, `PipelineApprovalDecision`.
 
 **INTERNAL (subject to change without major bump):**
+- `ContextPatch`, `PatchResult`, `JsonPatchOperation`, `BusEvent`,
+  `PipelineRunSnapshot`, `PendingApprovalRow` — convenience re-exports from
+  `distributed-core` sub-paths. No local mirrors remain in
+  `src/bridge-types.ts` (Phase R2, wave18-a).
 - `setPipelineBridge`, `getPipelineBridge` — singleton accessors, slated for
   removal in v2.
 
+**UNDECIDED:**
+- `PipelineApprovalStateMachine`, `ApprovalStore`, `InMemoryApprovalStore` —
+  shipped 0.4.0, no consumer, duplicates DC's `PipelineApprovalManager`.
+  See ROADMAP open work #2.
+
 ## Principles (non-negotiable)
 
-1. **No runtime deps beyond peers.** This is a wire library. Do not add
-   `dependencies` in package.json. All consumers supply express, pino,
-   distributed-core, and service-runtime themselves.
+1. **No runtime deps beyond peers.** This is a contract library. Do not add
+   `dependencies` in package.json. There is exactly one peer —
+   `distributed-core` — and adding a second requires a deliberate case.
+   Logging is accepted structurally via `BridgeLogger`, not via a dep.
 2. **Additive over breaking.** New fields on options types land with
    `?` and defaults. Removing a STABLE field requires a major bump and a
    blocker first.
@@ -102,33 +106,37 @@ imported from their respective DC sub-paths. No local mirrors remain in
 
 - **Don't add business logic.** Method routing and serialization only. Any
   execution logic lives in `distributed-core` or `pipeline-worker`.
-- **Don't add observability libraries.** Pino + the hook points
-  (`onRequestStart` / `onRequestEnd`) are the contract. Let consumers wire
-  OpenTelemetry or prom-client themselves.
-- **Don't couple to express internals.** `createWorkerRouter` returns an
-  express `Router`; it must work with any express v4 app without requiring
-  specific middleware ordering.
-- **Don't ship the singleton singletons forward.** `setPipelineBridge` /
+- **Don't add observability libraries.** The `BridgeLogger` structural
+  interface is the contract. Let consumers wire pino, OpenTelemetry, or
+  prom-client themselves.
+- **Don't rebuild the transport.** Removed in 0.5.0 after two waves of
+  carrying it with zero consumers. If a split returns, recover it from tag
+  `v0.4.0`.
+- **Don't build ahead of a caller.** The 0.4.0 approval state machine was
+  written with no consumer and duplicated logic distributed-core already
+  owned. Ship a surface when something needs it, not before.
+- **Don't ship the singletons forward.** `setPipelineBridge` /
   `getPipelineBridge` exist for legacy bootstrap shapes. New consumers must
   pass the bridge explicitly. Don't add new callers.
 
 ## Current phase
 
-**Phase R2 complete (wave18-a). v0.3.2 tagged and pushed (wave21).**
-`ContextPatch`, `PatchResult`, and `JsonPatchOperation` are imported directly
-from `distributed-core/applications/pipeline` — no local mirrors. `Logger`
-type imported from `@connorhoehn/service-runtime` rather than direct pino.
-Peer pins: `distributed-core` v0.20.0 (wave20-a), `service-runtime` v0.1.24
-(wave21). All 155 tests pass + 2 e2e-contract skips when pipeline-worker
-absent; 100% branch coverage maintained.
+**Phase R6 complete (wave23-a) — v0.5.0, recovering from a 3-month dormancy.**
 
-Wave21 (service-runtime wave 10 adoption): `createWorkerRouter` now asserts
-`verifyOpts.secret` is a non-empty, non-whitespace string (or an array with
-at least one such entry) at wiring time, mirroring service-runtime v0.1.24's
-`verifyEnvelope` guard. Misconfigured operators now see a loud error at
-server boot rather than a confusing 500 on the first signed request.
+The repo went quiet 2026-05-22 → 2026-08-16. On resuming, the docs were three
+versions stale and still described the dead M4 mission, `npm ci` was broken,
+and three commits sat past the `v0.4.0` tag unreleased where the only consumer
+could not reach them.
 
-See `ROADMAP.md` for the full wave history and phase status.
+v0.5.0 shrank the package to what is actually consumed: the HTTP transport
+(3,925 LOC across source, tests, and spec) was removed along with the
+`express`, `pino`, and `service-runtime` peers. One peer remains
+(`distributed-core` v0.37.2). 22 tests pass; typecheck and lint clean;
+`npm ci` restored.
+
+**Next:** tag v0.5.0 and repoint `platform-api`, which is pinned to `v0.4.0`
+and currently in peer conflict. Then resolve the approval-surface question.
+See `ROADMAP.md` "Open work" for the ranked list.
 
 ## Daily cap
 
@@ -175,10 +183,23 @@ these. Each item must satisfy the "Good-enhancement criteria" below.
 - ~~getDLQ presence route on worker-router~~ ✅ commit 6a56748 (handoff#59)
 - ~~wire-v1.md versioned wire spec~~ ✅ commit f7088ae (hub#165)
 
+**Completed (wave23-a, v0.5.0):**
+- ~~Remove the HTTP transport surface~~ ✅ 3,925 LOC across source, tests, spec
+- ~~Drop `express` / `pino` / `service-runtime` peers~~ ✅
+- ~~Repair the broken lockfile~~ ✅ `npm ci` restored
+- ~~Rewrite the docs off the dead M4 mission~~ ✅ README, ROADMAP, CONSTITUTION, CLAUDE.md
+
 **Remaining open work:**
 
-None. Phase R2 complete (wave18-a). 100% branch coverage achieved (150
-tests, wave17). No further self-driven candidates identified.
+See `ROADMAP.md` → "Open work" for the ranked list with full rationale:
+
+1. Tag v0.5.0 and repoint `platform-api` (resolves a live peer conflict).
+2. Decide the fate of `PipelineApprovalStateMachine` (no consumer, duplicates
+   DC's `PipelineApprovalManager`). Recommendation: remove in 0.6.0.
+3. Advance the `distributed-core` pin v0.37.2 → v0.41.0.
+4. Report the `service-runtime` v0.2.4 `file:../distributed-core` bug upstream.
+
+Items 1 and 4 touch other repos and need operator sign-off before acting.
 
 ## Good-enhancement criteria
 
