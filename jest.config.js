@@ -10,9 +10,16 @@ module.exports = {
   testTimeout: 15_000,
   maxWorkers,
   workerIdleMemoryLimit: '512MB',
-  globals: {
-    'ts-jest': {
-      diagnostics: { ignoreCodes: [151002] },
-    },
+  transform: {
+    // tsconfig.jest.json adds the `paths` fallback ts-jest needs to resolve
+    // distributed-core's exports-map-only sub-paths. See the comment there.
+    '^.+\\.tsx?$': [
+      'ts-jest',
+      {
+        tsconfig: 'tsconfig.jest.json',
+        diagnostics: { ignoreCodes: [151002] },
+      },
+    ],
   },
+  collectCoverageFrom: ['src/**/*.ts'],
 };

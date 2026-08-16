@@ -74,13 +74,21 @@ Breaking changes require a blocker first.
   `PipelineRunSnapshot`, `PendingApprovalRow` — convenience re-exports from
   `distributed-core` sub-paths. No local mirrors remain in
   `src/bridge-types.ts` (Phase R2, wave18-a).
-- `setPipelineBridge`, `getPipelineBridge` — singleton accessors, slated for
-  removal in v2.
 
-**REMOVED (0.6.0) — do not reintroduce:**
-- `PipelineApprovalStateMachine`, `ApprovalStore`, `InMemoryApprovalStore` —
-  zero-consumer duplicate of DC's `PipelineApprovalManager`. Approval
-  lifecycle is execution logic and belongs to `distributed-core`.
+**The surface is LOCKED as of 1.0.0.** `test/public-surface.test.ts` asserts
+the export list. If it fails you have either regressed the surface or made a
+deliberate change that owes a version bump and a CHANGELOG entry — do not
+"fix" the test to match the code without deciding which of those it is.
+
+**REMOVED — do not reintroduce:**
+- `HTTPPipelineBridge`, `createWorkerRouter`, `BridgeRpcError` and the rest of
+  the HTTP transport (0.5.0) — built for the abandoned M4 split. Recover from
+  tag `v0.4.0` if a split ever returns; do not rewrite.
+- `PipelineApprovalStateMachine`, `ApprovalStore`, `InMemoryApprovalStore`
+  (0.6.0) — zero-consumer duplicate of DC's `PipelineApprovalManager`.
+  Approval lifecycle is execution logic and belongs to `distributed-core`.
+- `setPipelineBridge`, `getPipelineBridge` (1.0.0) — zero-consumer singleton.
+  `platform-api` declares its own copy and never imported this one.
 
 ## Principles (non-negotiable)
 
@@ -99,8 +107,12 @@ Breaking changes require a blocker first.
    release, not in a batch.
 5. **Linear history.** Commit to local `main`; push once tests are green.
    No PRs; no lingering branches; no force-push.
-6. **Version on every release-worthy change.** Bump `package.json` version;
-   include the new version in `mark_task_done` summaries so consumers can pin.
+6. **Version on every release-worthy change.** Bump `package.json` version
+   AND tag it. v0.4.0 shipped three follow-up commits that were never tagged,
+   so the only consumer could not reach them for three months — a version
+   bump without a tag is a no-op for consumers.
+7. **Post-1.0 semver is binding.** Removing or changing the signature of a
+   STABLE export requires a major bump. Additions are minors.
 
 ## Anti-goals
 
@@ -121,22 +133,27 @@ Breaking changes require a blocker first.
 
 ## Current phase
 
-**Phase R6 complete (wave23) — v0.6.0, recovered from a 3-month dormancy.**
+**v1.0.0 shipped (wave24-a). Surface locked.**
 
 The repo went quiet 2026-05-22 → 2026-08-16. On resuming, the docs were three
 versions stale and still described the dead M4 mission, `npm ci` was broken,
 and three commits sat past the `v0.4.0` tag unreleased where the only consumer
 could not reach them.
 
-Wave23 shrank the package to what is actually consumed. v0.5.0 removed the
-HTTP transport (3,925 LOC across source, tests, and spec) along with the
-`express`, `pino`, and `service-runtime` peers, and repaired the lockfile.
-v0.6.0 removed the zero-consumer approval state machine. One peer remains
-(`distributed-core` v0.41.0). What is left is the `PipelineBridge` interface,
-the canonical types, and `wirePipelineBridge` — 7 tests, all green; typecheck,
-lint, build, and `npm ci` clean.
+Waves 23–24 shrank the package to what is actually consumed and then locked
+it. v0.5.0 removed the HTTP transport (3,925 LOC) and the `express`, `pino`,
+and `service-runtime` peers, and repaired the lockfile. v0.6.0 removed the
+zero-consumer approval state machine. v1.0.0 removed the singleton accessors,
+pinned the export list with `test/public-surface.test.ts`, and repaired
+coverage collection.
 
-**Next:** see `ROADMAP.md` "Open work".
+Final shape: 465 lines, one peer (`distributed-core` v0.41.0), one consumer
+(`platform-api`), 13 tests, 100% coverage on statements/branches/functions/
+lines. Typecheck, lint, build, and `npm ci` all clean.
+
+**This package is done.** Work on it reactively — peer-pin advances, and
+additive changes when `platform-api` needs a new shape. Do not grow it
+speculatively. See `ROADMAP.md` → "Post-1.0".
 
 ## Daily cap
 

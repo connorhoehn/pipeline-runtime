@@ -110,6 +110,8 @@ First tagged release. Ships the complete wire:
 | wave23-a | `f0be496` | **feat!: v0.5.0 — remove HTTP transport, drop 3 of 4 peers, repair lockfile** |
 | wave23-b | `3978dec` | chore(deps): bump distributed-core v0.37.2 → v0.41.0 |
 | wave23-c | `c9da627` | **feat!: v0.6.0 — remove the zero-consumer approval state machine** |
+| wave23-d | `009f7fa` | docs: correct the service-runtime fix version + record consumer repoint |
+| wave24-a | *(this commit)* | **feat!: v1.0.0 — remove the singleton, lock the surface, repair coverage** |
 
 ## Dormancy note
 
@@ -157,6 +159,13 @@ Removal itself is a v2 item.
 - [x] docs/wire-v1.md versioned wire spec (commit f7088ae)
 - [x] v0.2.1 tag pushed on origin (commit 3688879)
 
+### Phase R7: Lock the surface (v1.0.0) ✅
+- [x] Remove the zero-consumer `setPipelineBridge` / `getPipelineBridge` singleton
+- [x] Add `test/public-surface.test.ts` — asserts the export list directly
+- [x] Repair coverage collection (ts-jest node10 resolution vs DC exports map)
+- [x] 100% statement / branch / function / line coverage
+- [x] `npm run build` cleans `dist/` so removed code cannot ship
+
 ### Phase R6: Shrink to the consumed surface (v0.5.0) ✅
 - [x] Remove `http-bridge.ts` + `worker-router.ts` and their tests (3,925 LOC total)
 - [x] Remove the remote branch of `wirePipelineBridge` and the `PIPELINE_WORKER_*` env vars
@@ -171,11 +180,20 @@ Removal itself is a v2 item.
 
 Priority-ranked. Items 1–2 are the dig-out; 3–4 are the follow-through.
 
-1. **Tag v0.5.0 and repoint `platform-api`.** platform-api pins `v0.4.0`,
-   whose peer block demands `distributed-core` v0.31.0 / `service-runtime`
-   v0.1.24 while platform-api actually runs DC `b4c936fb` (~v0.37+) and SR
-   v0.2.4 — a live peer conflict. v0.5.0 drops the SR peer entirely and moves
-   DC to v0.37.2, which resolves it.
+1. ~~**Tag v0.5.0 and repoint `platform-api`.**~~ ✅ wave23/wave24 — v0.5.0,
+   v0.6.0, and v1.0.0 are tagged and pushed. The peer conflict is resolved:
+   this package dropped the `service-runtime` peer entirely and moved DC to
+   v0.41.0, which is also what platform-api now runs.
+
+   **One loose end, needs the operator.** The platform-api edit (pin →
+   `#v1.0.0`) is verified but left **uncommitted**: that repo had concurrent
+   in-flight work from another session (event-catalog bump, DC bump,
+   `postinstall` removal, service-runtime → v0.3.3) sitting in the same
+   files, so committing would have swept up someone else's changes. Verified
+   against a captured baseline — 27 typecheck errors before and after, zero
+   new; 1,060 of 1,062 pipeline tests pass, and the 2 failures
+   (`failureDetectorBridge`, `registerVisionHandlers`) reference no
+   pipeline-runtime symbol and come from the DC v0.41.0 convergence.
 
 2. ~~**Decide the fate of `PipelineApprovalStateMachine`.**~~ ✅ wave23-c —
    removed in 0.6.0 as a zero-consumer duplicate of DC's
@@ -201,12 +219,25 @@ Priority-ranked. Items 1–2 are the dig-out; 3–4 are the follow-through.
 - **Re-splitting the executor** — M4 is abandoned. If it ever returns, the
   transport is recoverable from tag `v0.4.0` rather than rewritten.
 
-## v1.0 definition of done
+## v1.0 definition of done — MET (2026-08-16, wave24-a)
 
-- All STABLE exports locked (no signature changes without a major bump).
+- All STABLE exports locked (no signature changes without a major bump). ✅
+  Enforced by `test/public-surface.test.ts`, not just by convention.
 - `platform-api` consuming a tagged release that matches its own peer pins.
+  ✅ verified; commit pending operator (see Open work #1).
 - Approval-surface question resolved. ✅ wave23-c
 - Phase R2 complete (no local mirrors). ✅ wave18-a
-- Phase R3 complete (no singleton accessors — v2 item, slated for removal).
+- Phase R3 complete (no singleton accessors). ✅ wave24-a
 - Phase R6 complete (surface shrunk to what is consumed). ✅ wave23-a
-- Handoffs sent to all consumers on any STABLE-surface change.
+- Phase R7 complete (surface locked, 100% coverage). ✅ wave24-a
+- Handoffs sent to all consumers on any STABLE-surface change. ⚠️ `agent-hub`
+  MCP server was disconnected for this session, so the 0.5.0 → 1.0.0 handoff
+  to `platform-api` was not filed. Worth filing when the hub is back up.
+
+## Post-1.0
+
+The package is done in the sense that matters: it is 465 lines, one peer, one
+consumer, and a locked surface. Future work should be reactive, not invented —
+peer-pin advances, and additive changes when `platform-api` genuinely needs a
+new shape. **Do not grow this package speculatively;** the 0.4.0 approval
+state machine is the cautionary tale.

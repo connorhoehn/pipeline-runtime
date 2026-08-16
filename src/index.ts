@@ -41,9 +41,9 @@
 //   - BusEvent, PipelineRunSnapshot, JsonPatchOperation, ContextPatch,
 //     PatchResult, PendingApprovalRow — re-exported from distributed-core
 //     sub-paths.
-//   - setPipelineBridge / getPipelineBridge — process-local singleton
-//     accessor for legacy bootstrap shapes. New consumers should pass the
-//     bridge explicitly. Will be removed in v2.
+//
+// The `setPipelineBridge` / `getPipelineBridge` process-local singleton was
+// removed in 1.0. Pass the bridge explicitly, or use `wirePipelineBridge`.
 
 export * from './bridge-types';
 export * from './wire-bridge';

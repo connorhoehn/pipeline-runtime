@@ -48,7 +48,10 @@ service-runtime — logging is accepted structurally via `BridgeLogger`.
 
 ## Versioning
 
-Pre-1.0. Consumers pin specifically (no `^` ranges) until 1.0.
+**1.0 — the surface below is locked.** Removing or changing the signature of
+any STABLE export requires a major bump; additive changes ship as minors.
+Consumers can use a caret range (`^1.0.0`); the pre-1.0 exact-tag pinning
+rule no longer applies.
 
 ### v1.0 stable surface (locked, additive changes only)
 
@@ -64,14 +67,21 @@ Pre-1.0. Consumers pin specifically (no `^` ranges) until 1.0.
 - `BusEvent`, `PipelineRunSnapshot`, `JsonPatchOperation`, `ContextPatch`,
   `PatchResult`, `PendingApprovalRow` — re-exported from distributed-core
   sub-paths as a consumer convenience.
-- `setPipelineBridge` / `getPipelineBridge` — process-local singleton
-  accessor for legacy bootstrap shapes; slated for removal in v2.
 
 ## History
 
-The HTTP transport (`HTTPPipelineBridge`, `createWorkerRouter`) was
-removed in 0.5.0. It existed to support the M4 split of the pipeline
-executor into a standalone `pipeline-worker` deployable; that worker was
-decommissioned 2026-05-19 and platform-api absorbed the runtime
-in-process. The transport, its tests, and the `docs/wire-v1.md` wire
-spec are recoverable from git history at tag `v0.4.0`.
+This package was built as the wire for the **M4 milestone** — splitting the
+pipeline executor out of `platform-api` into a standalone `pipeline-worker`
+deployable. That worker was decommissioned 2026-05-19 and platform-api
+absorbed the runtime in-process, which left most of the package serving
+nobody. Reaching 1.0 was largely a matter of deleting it:
+
+| Version | Removed | Recover at |
+|---|---|---|
+| 0.5.0 | HTTP transport (`HTTPPipelineBridge`, `createWorkerRouter`), `docs/wire-v1.md`, and the `express` / `pino` / `service-runtime` peers | `v0.4.0` |
+| 0.6.0 | `PipelineApprovalStateMachine` + `ApprovalStore` — duplicated distributed-core's `PipelineApprovalManager` | `v0.5.0` |
+| 1.0.0 | `setPipelineBridge` / `getPipelineBridge` singleton | `v0.6.0` |
+
+Nothing above had a consumer at the time it was removed. If a scale-driven
+split is ever needed again, the transport is recoverable from the tag above
+rather than needing a rewrite.

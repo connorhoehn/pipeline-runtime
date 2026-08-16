@@ -49,8 +49,9 @@ Raft SM) that platform-api's bootstrap wraps.
   no cloud apply.
 - **TypeScript strict mode.** Jest is the test runner (Vitest banned
   via ESLint rule — see `eslint.config.mjs`).
-- **Pre-1.0 pinning.** Consumers pin specifically (no `^` ranges)
-  until 1.0. Bump the package version on every release-worthy change.
+- **Post-1.0 versioning.** The STABLE surface is locked: signature changes
+  and removals need a major bump; additions are minors. Consumers may use
+  `^1.0.0`. Bump the version on every release-worthy change.
 - **Tag every release.** `v0.4.0` shipped with three follow-up commits
   that were never tagged, so the only consumer could not reach them.
   Bumping the version without tagging is a no-op for consumers.
@@ -60,7 +61,7 @@ Raft SM) that platform-api's bootstrap wraps.
 ```bash
 npm install
 npm run build       # tsc → dist/
-npm test            # jest, 2 suites, 22 tests today
+npm test            # jest, 2 suites, 13 tests, 100% coverage
 npm run typecheck   # tsc --noEmit
 npm run lint        # eslint on src/ + test/
 ```
@@ -102,9 +103,11 @@ service-runtime at all; `platform-api` was moved v0.2.4 → v0.3.2 on
 
 **INTERNAL (subject to change without major bump):** `BusEvent`,
 `PipelineRunSnapshot`, `ContextPatch`, `PatchResult`, `JsonPatchOperation`,
-`PendingApprovalRow` (convenience re-exports from distributed-core);
-`setPipelineBridge` / `getPipelineBridge` legacy singleton accessors
-(slated for removal in v2).
+`PendingApprovalRow` (convenience re-exports from distributed-core).
+
+The surface is **locked as of 1.0.0**. `test/public-surface.test.ts` asserts
+the export list; if it fails, either you regressed the surface or you owe a
+version bump and a CHANGELOG entry.
 
 Approval *lifecycle* logic is not here and should not come back:
 `PipelineApprovalStateMachine` / `ApprovalStore` were removed in 0.6.0 as a

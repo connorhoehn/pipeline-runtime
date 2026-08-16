@@ -11,6 +11,65 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.0.0] — 2026-08-16
+
+**The surface is locked.** From here, removing or changing the signature of
+any STABLE export requires a major bump. Additive changes ship as minors.
+
+Reaching 1.0 was mostly a matter of deleting things. Over 0.5.0–1.0.0 the
+package went from four peer dependencies to one and from 5,125 lines to 465,
+because the milestone it was built for (the M4 executor split) was abandoned
+and most of the surface had no consumer. What is left is the part that was
+always load-bearing: the shape `platform-api` and `distributed-core` agree on.
+
+### Removed
+
+- **`setPipelineBridge` / `getPipelineBridge`.** Deprecated since 0.3.3 and
+  slated for "v2", but there was nothing left to wait for: the process-local
+  singleton had no consumer. `platform-api` declares its own copy in
+  `src/pipeline/bridge-types.ts` and never imported this one. Pass the bridge
+  explicitly, or use `wirePipelineBridge`. Recoverable at tag `v0.6.0`.
+
+### Added
+
+- **`test/public-surface.test.ts`** — asserts the export list directly. For a
+  contract library the export list *is* the product, so it is now pinned by a
+  test rather than left to drift: the runtime surface must be exactly
+  `['wirePipelineBridge']`, every STABLE type must remain importable from the
+  barrel, and the surfaces removed in 0.5.0/0.6.0/1.0.0 must stay gone. A
+  failure is either a regression or a deliberate change owing a version bump.
+- A regression test that a **pino-shaped logger still satisfies `BridgeLogger`**,
+  pinning the 0.5.0 structural-logger swap against the only consumer's usage.
+
+### Fixed
+
+- **Coverage collection was silently broken.** `jest --coverage` could not
+  instrument `src/bridge-types.ts`, reporting TS2307 on
+  `distributed-core/applications/pipeline` and `.../messaging-queue` — while
+  `npm run typecheck` resolved both fine. Cause: ts-jest compiles with
+  `module: commonjs`, which drops TypeScript to node10 resolution; node10
+  ignores `exports` maps, and those DC sub-paths exist *only* in the exports
+  map with no matching directory on disk. Fixed with a `tsconfig.jest.json`
+  carrying an explicit `paths` fallback, so type checking stays real instead of
+  being switched off. Coverage is now **100% of statements, branches,
+  functions, and lines**.
+
+### Internal
+
+- `npm run build` now cleans `dist/` first. `files: ["dist/**/*"]` publishes
+  whatever is in the directory, and `tsc` does not remove output for deleted
+  sources — stale `dist/approval/*.js` survived the 0.6.0 removal locally.
+- Jest's `ts-jest` config moved off the deprecated `globals` block to the
+  `transform` form, silencing the warning printed on every run.
+
+### Notes for consumers
+
+`platform-api` is unaffected — it never imported the singleton. Pinning
+guidance changes: now that this is 1.0, consumers can use a caret range
+(`^1.0.0`) instead of pinning an exact tag.
+
+---
+
 ## [0.6.0] — 2026-08-16
 
 Breaking. Pre-1.0 minor bumps may break when flagged; this one does.
