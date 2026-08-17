@@ -117,8 +117,12 @@ zero-consumer duplicate of DC's `PipelineApprovalManager`. The approval
 Any change to a STABLE export ships with a handoff to `platform-api`.
 Breaking changes require a blocker first.
 
-## Hub coordination
+## agent-hub retired (2026-08-16)
 
-Registered with `agent-hub` as the agent named `pipeline-runtime`
-(role `pipeline-runtime`). Open tasks at `agent-hub status tasks` or
-the dashboard at http://127.0.0.1:8765/.
+This repo was previously coordinated through `agent-hub`. That system was
+retired on 2026-08-16: the server is gone, the MCP registration removed, and
+`~/.agent-hub` (task database, handoffs, blockers) deleted. Do not look for
+hub tasks, do not attempt to register/heartbeat, and do not call
+`mcp__agent-hub__*` tools — they no longer exist. `hub#<id>` references in
+docs and commit history are historical breadcrumbs, not live tickets.
+Current state and open work live in this repo (constitution/roadmap/CHANGELOG).
