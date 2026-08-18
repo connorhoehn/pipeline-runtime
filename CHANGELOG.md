@@ -11,6 +11,44 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.0.2] — 2026-08-18
+
+### Changed
+
+- **`distributed-core` peer pin v0.42.0 → v0.42.1** (`b6f38f57`). v0.42.0 was
+  **inert** and should not be consumed: distributed-core commits `dist/` and
+  guards its `prepare` with `test -f dist/index.js || npm run build`, so a
+  committed-but-stale `dist/` short-circuits the build and is never
+  regenerated. Its `dist/` had not been rebuilt since 2026-06-13, so the
+  v0.42.0 tag shipped v0.41.0-era JavaScript under a `0.42.0` version string —
+  consumers got a version bump and nothing else. v0.42.1 rebuilds it (and
+  carries a `SwimFailureDetector` source fix).
+
+  No call-site changes here: this package imports only types from
+  distributed-core, so the stale JavaScript never affected it. The pin is
+  advanced so consumers aren't pointed at a release documented as inert.
+  Typecheck, build, tests, lint, and `npm ci` all clean against v0.42.1.
+
+### Note
+
+This package is structurally immune to the bug that produced v0.42.0: `dist/`
+is gitignored rather than committed, `prepare` runs `npm run build`
+unconditionally, and since 1.0.0 that build is `rm -rf dist && tsc`.
+
+---
+
+## [1.0.1] — 2026-08-17
+
+Entry added retroactively in 1.0.2; the release shipped without one.
+
+### Changed
+
+- **`distributed-core` peer pin v0.41.0 → v0.42.0** (`6d980ce5`) — SWIM
+  failure detection on by default. Superseded within a day by v0.42.1; see
+  above. Consumers should skip this pin and take 1.0.2.
+
+---
+
 ## [1.0.0] — 2026-08-16
 
 **The surface is locked.** From here, removing or changing the signature of
