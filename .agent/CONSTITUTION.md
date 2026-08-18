@@ -167,13 +167,15 @@ speculatively. See `ROADMAP.md` → "Post-1.0".
 
 ## Daily cap
 
-**30** self-driven tasks per 24 h UTC period. The operator may override via
-`/Users/connorhoehn/.agent-hub/.budget-pipeline-runtime`.
+No longer enforced. The cap (30 self-driven tasks / 24 h) was an agent-hub
+mechanism, and the override file lived at `~/.agent-hub/.budget-*`, which
+was deleted with the rest of the hub on 2026-08-16. Pace is set by the
+operator directly now.
 
 ## Self-driven backlog (priority-ranked)
 
-When the dispatched queue is empty AND no unread handoffs are open, draw from
-these. Each item must satisfy the "Good-enhancement criteria" below.
+There is no dispatched queue or handoff inbox any more (agent-hub retired).
+Draw from these only when the operator asks for self-directed work. Each item must satisfy the "Good-enhancement criteria" below.
 
 **Completed (wave14 — do not re-file):**
 - ~~Worker-router request-id propagation~~ ✅ commit 8ede29c
@@ -240,8 +242,10 @@ An item earns a self-driven task if it satisfies **all four**:
 
 ## User-facing framing guidance
 
-For `mark_task_done` summaries: the "user" here is the **consuming application
-developer** (today: whoever wires `platform-api` to this library). User-impact sentences read like:
+When writing a change summary (commit message, CHANGELOG entry, or a note to
+the operator — `mark_task_done` was an agent-hub tool and is gone): the "user"
+here is the **consuming application developer** (today: whoever wires
+`platform-api` to this library). User-impact sentences read like:
 
 - "Consumer apps can now ___ without ___."
 - "Consumers no longer need to ___ manually."

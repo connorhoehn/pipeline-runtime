@@ -230,18 +230,14 @@ Priority-ranked. Items 1–2 are the dig-out; 3–4 are the follow-through.
 - Phase R3 complete (no singleton accessors). ✅ wave24-a
 - Phase R6 complete (surface shrunk to what is consumed). ✅ wave23-a
 - Phase R7 complete (surface locked, 100% coverage). ✅ wave24-a
-- Handoffs sent to all consumers on any STABLE-surface change. ✅ in substance,
-  ⚠️ not in the hub. The 0.5.0 → 1.0.0 handoff to `platform-api` was never
-  filed as a hub record, and on investigation it cannot be: `~/.agent-hub/hub.db`
-  was missing entirely (now initialized via `agent-hub init`), there is no CLI
-  verb for creating a handoff — only the MCP `create_handoff` tool, which
-  dropped from this session — and the hub has **zero agents registered**, so
-  there is no `platform-api` agent to address one to.
+- Consumers notified on any STABLE-surface change. ✅ The 0.5.0 → 1.0.0
+  upgrade was delivered directly: `platform-api` is pinned to `#v1.0.0`,
+  installed, and green (its `382fb5a`).
 
-  The handoff's purpose is already fulfilled directly: platform-api is pinned
-  to `#v1.0.0`, installed, and green (committed in its `382fb5a`). What's
-  missing is only the bookkeeping record. If hub records matter for audit,
-  register the agents and re-file; otherwise this is closed.
+  No hub record exists, and none is expected — **agent-hub was retired
+  2026-08-16** (see the retirement note in `CLAUDE.md` / `CONSTITUTION.md`).
+  Notification now means updating the consumer and saying so here, not filing
+  a hub handoff.
 
 ## Post-1.0
 
