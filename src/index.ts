@@ -30,6 +30,11 @@
 //   - BridgeLogger (type)                   [wire-bridge]
 //   - PipelineRun (type)                    [types/pipeline-execution]
 //   - PipelineRunStatus (type)              [types/pipeline-execution]
+//   - PIPELINE_RUN_STATUSES (const)         [types/pipeline-execution]
+//   - TERMINAL_RUN_STATUSES (const)         [types/pipeline-execution]
+//   - LEGACY_RUN_STATUS_ALIASES (const)     [types/pipeline-execution]
+//   - normalizeRunStatus (fn)               [types/pipeline-execution]
+//   - isTerminalRunStatus (fn)              [types/pipeline-execution]
 //   - PipelineStep (type)                   [types/pipeline-execution]
 //   - PipelineStepStatus (type)             [types/pipeline-execution]
 //   - PipelineContext (type)                [types/pipeline-execution]
@@ -56,4 +61,9 @@ export {
   type PipelineResult,
   type PipelineApprovalRequest,
   type PipelineApprovalDecision,
+  PIPELINE_RUN_STATUSES,
+  TERMINAL_RUN_STATUSES,
+  LEGACY_RUN_STATUS_ALIASES,
+  normalizeRunStatus,
+  isTerminalRunStatus,
 } from './types/pipeline-execution';

@@ -11,6 +11,43 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.1.0] — 2026-08-23
+
+### Added
+
+- **Canonical run-status vocabulary** — `PIPELINE_RUN_STATUSES`,
+  `TERMINAL_RUN_STATUSES`, `LEGACY_RUN_STATUS_ALIASES`, `normalizeRunStatus()`
+  and `isTerminalRunStatus()`, exported from the package root.
+
+  These are the first *runtime* values this package has shipped alongside
+  `wirePipelineBridge`; the STABLE-surface assertion in
+  `test/public-surface.test.ts` was updated to match.
+
+  **Why here:** platform-api's `runPersistence` wrote `succeeded`/`canceled`
+  into DynamoDB while distributed-core's `PipelineExecutor` and every frontend
+  comparison site used `completed`/`cancelled`. The runs *list* endpoint (which
+  reads DynamoDB) and the runs *detail* endpoint (which reads the live
+  executor) therefore reported two different statuses for the same run, and the
+  UI's status filter silently dropped every run it could not recognise. Both
+  sides of that split already depend on this package, and `PipelineRunStatus`
+  already lived here — so the spelling, the legacy alias table, and the
+  folding function belong here too rather than being duplicated as string
+  literals in each consumer.
+
+  `normalizeRunStatus` passes unrecognised values through unchanged, so
+  deployment-specific lifecycle states this package does not model
+  (platform-api's `interrupted`) survive a read boundary intact.
+
+### Changed
+
+- **`PipelineRunSnapshot['status']` documented, not narrowed.** The field stays
+  `string` so deployments can carry their own lifecycle states, but the doc
+  comment now records that this width is what allowed the two vocabularies to
+  coexist without a type error, and requires implementations to apply
+  `normalizeRunStatus` when filling the field from storage.
+
+---
+
 ## [1.0.2] — 2026-08-18
 
 ### Changed

@@ -55,6 +55,74 @@ export type PipelineRunStatus =
   | 'stuck';
 
 /**
+ * Every canonical run status, as a runtime value.
+ *
+ * Kept in lock-step with the `PipelineRunStatus` union above — the
+ * `satisfies` clause makes TypeScript reject the array if a member is
+ * misspelled, and the explicit union annotation makes it reject the array
+ * if a status is *added* to the union but not listed here.
+ */
+export const PIPELINE_RUN_STATUSES: readonly PipelineRunStatus[] = [
+  'pending',
+  'running',
+  'awaiting_approval',
+  'paused_at_breakpoint',
+  'completed',
+  'failed',
+  'cancelled',
+  'stuck',
+] as const satisfies readonly PipelineRunStatus[];
+
+/**
+ * Run statuses that mean "this run will not change again".
+ */
+export const TERMINAL_RUN_STATUSES: readonly PipelineRunStatus[] = [
+  'completed',
+  'failed',
+  'cancelled',
+] as const satisfies readonly PipelineRunStatus[];
+
+/**
+ * Legacy spellings that older writers persisted and that older readers still
+ * compare against. Each maps onto its canonical `PipelineRunStatus`.
+ *
+ * These exist because platform-api's `runPersistence` historically wrote
+ * `succeeded`/`canceled` into DynamoDB while the executor (and every UI
+ * comparison site) used `completed`/`cancelled`. New writes are canonical;
+ * this table exists so rows already in the table still read back correctly.
+ * Do not add to it — it is a migration shim, not an extension point.
+ */
+export const LEGACY_RUN_STATUS_ALIASES: Readonly<Record<string, PipelineRunStatus>> = {
+  succeeded: 'completed',
+  done: 'completed',
+  canceled: 'cancelled',
+  'awaiting-approval': 'awaiting_approval',
+};
+
+/**
+ * Canonicalise a run status read from storage or off the wire.
+ *
+ * Known legacy aliases are folded onto the canonical union. Values that are
+ * already canonical pass through untouched. Anything else — including
+ * deployment-specific lifecycle states that are not part of the shared union
+ * (platform-api's `interrupted`, for example) — is returned unchanged rather
+ * than being coerced or dropped, so this is safe to apply at any read
+ * boundary without silently rewriting states this package doesn't model.
+ */
+export function normalizeRunStatus(raw: string): string {
+  return LEGACY_RUN_STATUS_ALIASES[raw] ?? raw;
+}
+
+/**
+ * True when `raw` (canonical or legacy spelling) is a terminal run status.
+ * Use this instead of hand-rolled `['succeeded','failed','canceled']` arrays,
+ * which only match one of the two vocabularies.
+ */
+export function isTerminalRunStatus(raw: string): boolean {
+  return (TERMINAL_RUN_STATUSES as readonly string[]).includes(normalizeRunStatus(raw));
+}
+
+/**
  * Canonical status union for a single pipeline step execution.
  *
  * Mirrors `distributed-core`'s `StepStatus` (applications/pipeline/types.ts).

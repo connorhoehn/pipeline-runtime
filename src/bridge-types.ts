@@ -20,6 +20,16 @@ export type { ContextPatch, PatchResult, JsonPatchOperation };
 export interface PipelineRunSnapshot extends Omit<Partial<DCPipelineRunSnapshot>, 'status'> {
   runId: string;
   pipelineId?: string;
+  /**
+   * Widened to `string` so deployment-specific lifecycle states (platform-api's
+   * `interrupted`, for example) can ride this shape without a union bump.
+   *
+   * That width is load-bearing but dangerous: it is why the runs *list* and
+   * runs *detail* endpoints were once able to report `succeeded` and
+   * `completed` for the same run with no type error. Any implementation
+   * filling this field from storage MUST pass the stored value through
+   * `normalizeRunStatus` first, so what leaves the bridge is canonical.
+   */
   status?: string;
   [k: string]: unknown;
 }

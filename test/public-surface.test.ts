@@ -29,10 +29,19 @@ import type {
 } from '../src/index';
 
 describe('public surface — runtime exports', () => {
-  it('exports wirePipelineBridge, and nothing else at runtime', () => {
+  it('exports the wiring factory plus the run-status vocabulary, and nothing else', () => {
     // Everything else in the package is a type and erases at compile time.
     // If this list grows, it is a STABLE-surface change: bump + changelog.
-    expect(Object.keys(api).sort()).toEqual(['wirePipelineBridge']);
+    // 1.1.0 added the run-status vocabulary (constants + normalizer) so the
+    // canonical spelling lives in one place both sides already depend on.
+    expect(Object.keys(api).sort()).toEqual([
+      'LEGACY_RUN_STATUS_ALIASES',
+      'PIPELINE_RUN_STATUSES',
+      'TERMINAL_RUN_STATUSES',
+      'isTerminalRunStatus',
+      'normalizeRunStatus',
+      'wirePipelineBridge',
+    ]);
     expect(typeof wirePipelineBridge).toBe('function');
   });
 
