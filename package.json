@@ -1,6 +1,6 @@
 {
   "name": "@connorhoehn/pipeline-runtime",
-  "version": "1.1.2",
+  "version": "1.1.3",
   "description": "Shared pipeline contract — PipelineBridge interface, canonical pipeline types, and in-process bridge wiring. Consumed by platform-api.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -17,13 +17,13 @@
     "lint:fix": "eslint 'src/**/*.ts' 'test/**/*.ts' --fix"
   },
   "peerDependencies": {
-    "distributed-core": "github:connorhoehn/distributed-core#0b4fd10ec856ae2d0313b4c650d0e4c3f1847d06"
+    "distributed-core": "github:connorhoehn/distributed-core#30d177184d35d735e295227d9a9a1a4460f0260b"
   },
   "devDependencies": {
     "@eslint/js": "^9.0.0",
     "@types/jest": "^30.0.0",
     "@types/node": "^22.5.0",
-    "distributed-core": "github:connorhoehn/distributed-core#0b4fd10ec856ae2d0313b4c650d0e4c3f1847d06",
+    "distributed-core": "github:connorhoehn/distributed-core#30d177184d35d735e295227d9a9a1a4460f0260b",
     "eslint": "^9.0.0",
     "jest": "^30.0.0",
     "ts-jest": "^29.4.9",
