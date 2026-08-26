@@ -22,6 +22,7 @@ describe('PIPELINE_RUN_STATUSES', () => {
       'failed',
       'paused_at_breakpoint',
       'pending',
+      'rejected',
       'running',
       'stuck',
     ]);
@@ -32,6 +33,16 @@ describe('PIPELINE_RUN_STATUSES', () => {
     expect(PIPELINE_RUN_STATUSES).toContain('cancelled');
     expect(PIPELINE_RUN_STATUSES).not.toContain('succeeded' as PipelineRunStatus);
     expect(PIPELINE_RUN_STATUSES).not.toContain('canceled' as PipelineRunStatus);
+  });
+
+  // An approval gate that was rejected is a settled outcome, not a success.
+  // If `rejected` ever drops out of TERMINAL_RUN_STATUSES, every "has this
+  // run finished?" caller starts polling a rejected run forever.
+  it('treats a rejected approval as terminal, and distinct from completed', () => {
+    expect(PIPELINE_RUN_STATUSES).toContain('rejected');
+    expect(TERMINAL_RUN_STATUSES).toContain('rejected');
+    expect(isTerminalRunStatus('rejected')).toBe(true);
+    expect(normalizeRunStatus('rejected')).toBe('rejected');
   });
 
   it('contains every terminal status', () => {

@@ -40,6 +40,10 @@
  * - `awaiting_approval`    — paused at an approval node
  * - `paused_at_breakpoint` — paused at a developer breakpoint
  * - `completed`            — run finished successfully
+ * - `rejected`             — an approval gate on the run was rejected (by a
+ *                            human, or by a `timeoutAction: 'reject'`). Terminal,
+ *                            and deliberately distinct from `completed` so a
+ *                            rejected run is never listed as a success.
  * - `failed`               — run reached a terminal error
  * - `cancelled`            — run was cancelled by a user or trigger
  * - `stuck`                — no heartbeat within stuckThresholdMs (StuckRunDetector)
@@ -50,6 +54,7 @@ export type PipelineRunStatus =
   | 'awaiting_approval'
   | 'paused_at_breakpoint'
   | 'completed'
+  | 'rejected'
   | 'failed'
   | 'cancelled'
   | 'stuck';
@@ -68,6 +73,7 @@ export const PIPELINE_RUN_STATUSES: readonly PipelineRunStatus[] = [
   'awaiting_approval',
   'paused_at_breakpoint',
   'completed',
+  'rejected',
   'failed',
   'cancelled',
   'stuck',
@@ -78,6 +84,7 @@ export const PIPELINE_RUN_STATUSES: readonly PipelineRunStatus[] = [
  */
 export const TERMINAL_RUN_STATUSES: readonly PipelineRunStatus[] = [
   'completed',
+  'rejected',
   'failed',
   'cancelled',
 ] as const satisfies readonly PipelineRunStatus[];
