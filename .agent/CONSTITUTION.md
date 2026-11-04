@@ -36,6 +36,10 @@ git history at tag `v0.4.0`.
 - The owner of the canonical pipeline types (`PipelineRun`, `PipelineStep`,
   `PipelineContext`, `PipelineResult`, and the approval request/decision shapes).
 - The source of `wirePipelineBridge`, the startup wiring.
+- The source of the `/durable` subpath (1.3.0): durable run records, run
+  stores and `DurableRunner` over distributed-core's executor — a deliberate,
+  owner-requested exception to "types and wiring only", shared by Studio and
+  platform-api. It stays a subpath; the root surface does not grow from it.
 
 **This project IS NOT:**
 - A runtime service. There is nothing to run; it is a library.
@@ -126,8 +130,9 @@ deliberate change that owes a version bump and a CHANGELOG entry — do not
 
 ## Anti-goals
 
-- **Don't add business logic.** Types and wiring only. Execution logic —
-  including approval lifecycle — lives in `distributed-core`.
+- **Don't add business logic.** Types and wiring only at the root. Execution
+  logic — including approval lifecycle — lives in `distributed-core`; the
+  `/durable` subpath only persists and replays what DC's executor does.
 - **Don't add observability libraries.** The `BridgeLogger` structural
   interface is the contract. Let consumers wire pino, OpenTelemetry, or
   prom-client themselves.

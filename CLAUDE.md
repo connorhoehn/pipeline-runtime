@@ -35,7 +35,21 @@ What remains is a shared contract between two in-process neighbours:
 
 | Consumer | What they import | Status |
 |---|---|---|
-| `platform-api` | `wirePipelineBridge`, `PipelineBridge`, `PipelineRunStatus`, `PipelineStepStatus` | Live — the only consumer |
+| `platform-api` | `wirePipelineBridge`, `PipelineBridge`, `PipelineRunStatus`, `PipelineStepStatus` | Live |
+| Studio (`ai-3d-storymaker`) | `/durable` (`DurableRunner`, `RunStore`, …) | Adopting 1.3.0 (vendored tarball) |
+
+## `/durable` subpath (1.3.0)
+
+`src/durable/` is a separate entry point (`package.json` `exports["./durable"]`,
+plus `typesVersions` for node10 resolvers). It is the one place this package
+carries execution-adjacent logic: run records folded from executor events,
+run stores, resume / re-run state, boot recovery and `DurableRunner`. It was
+added deliberately (plan: ai-3d-storymaker `docs/studio-ux/11-shared-pipeline-stack.md`)
+so Studio and platform-api share one implementation. Keep host specifics
+(step handlers, command whitelists, approval scope meaning, ledgers) out of it.
+Its export list is asserted by `test/durable/public-surface.test.ts`; additions
+are minors, removals majors, same as the root. It must not be re-exported from
+the root.
 
 `distributed-core` never depends on this package — it owns the in-process
 bridge implementations (`PipelineExecutor`, `PipelineApprovalManager`,
@@ -61,7 +75,7 @@ Raft SM) that platform-api's bootstrap wraps.
 ```bash
 npm install
 npm run build       # tsc → dist/
-npm test            # jest, 2 suites, 13 tests, 100% coverage
+npm test            # jest, 9 suites, 97 tests (root 100% covered; /durable ~99% lines)
 npm run typecheck   # tsc --noEmit
 npm run lint        # eslint on src/ + test/
 ```
@@ -72,9 +86,11 @@ No service to run — this is a library.
 
 One peer dependency; nothing is bundled.
 
-- **`distributed-core`** — pinned to `#b6f38f57` (v0.42.1). Do **not** pin
-  v0.42.0: it shipped stale JavaScript and is inert (see CHANGELOG 1.0.2). Imports via
-  sub-paths: `PipelineRunSnapshot`/`PendingApprovalRow`/`ContextPatch`/
+- **`distributed-core`** — pinned to `#9149cb7686644b08a1947888d1ab314502a04277`
+  (v0.50.0), as both peer and dev dependency (full SHA, `github:` spec). Do
+  **not** pin v0.42.0: it shipped stale JavaScript and is inert (see CHANGELOG
+  1.0.2). `/durable` needs ≥ v0.50.0 (`PipelineExecutor.dispose()`,
+  `rewindResumeState`). Imports via sub-paths: `PipelineRunSnapshot`/`PendingApprovalRow`/`ContextPatch`/
   `PatchResult`/`JsonPatchOperation` from
   `distributed-core/applications/pipeline`; `QueueInspector`/
   `DeadLetterQueue` from `distributed-core/messaging-queue`;

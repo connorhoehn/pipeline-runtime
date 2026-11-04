@@ -40,10 +40,66 @@ await wiring.shutdown();            // idempotent
 resolves `ready` to `null` rather than throwing — the caller decides
 whether an unwired bridge is fatal.
 
+## Durable runs (`@connorhoehn/pipeline-runtime/durable`, 1.3.0)
+
+A reusable durable-run layer over distributed-core's `PipelineExecutor`,
+in its own subpath so the locked root surface is unchanged. Every executor
+event is folded into a run record through `store.transact` under a
+deterministic command id, so the record — not executor memory — is the truth,
+and a restarted process resumes the run from the record's checkpoint.
+
+```ts
+import {
+  DurableRunner,
+  JsonFileRunStore,
+  auditPageFromLog,
+} from '@connorhoehn/pipeline-runtime/durable';
+
+const store = await JsonFileRunStore.open('/var/lib/app/runs.json');
+const runner = new DurableRunner({
+  store,
+  ownerNodeId: 'studio',
+  customStepHandlers,                 // Map<kind, StepHandler>; outcomes may add {code, meta}
+  emit: (frame) => realtime.publish(frame.channel, frame),
+  exclusiveBy: 'workId',              // one active run per meta.workId
+  hooks: { beforeStart, onCancel, adoptDefinition, describe },
+});
+await runner.recover();               // resume what the last process left active
+
+const { runId } = await runner.start({ definition, meta: { workId }, commandId });
+await runner.approve(runId, 'review', 'approve', { comment, extra: { scope } });
+await runner.rerun(runId, 'render');  // after a restart too; fork/join safe
+await runner.cancel(runId);
+const page = auditPageFromLog(await store.get(runId), { limit: 50 });
+await runner.close();                 // dispose executors, record no outcome
+```
+
+| Export | Role |
+|---|---|
+| `DurableRunRecord`, `DurableStepRecord`, `DurableCheckpoint`, `RunLogEntry` | The persisted run (DC `RunStatus` + `interrupted`), its slim checkpoint and its capped log |
+| `RunStore`, `InMemoryRunStore`, `JsonFileRunStore` | Record storage: `transact` idempotent by command id, `claim` compare-and-set on `epoch`. The file store is single-writer (pid lock file) and replaces its file atomically |
+| `runStoreContract(factory)` | Contract suite for your own store: returns `{name, run}` cases — `for (const c of runStoreContract(make)) it(c.name, c.run)` |
+| `foldPipelineEvent(record, type, payload, at, opts?)` | Pure fold of one executor event → `{record, changed, change?}`; checkpoints slimmed by `slimCheckpoint` |
+| `resumeStateFromRecord(record)`, `rerunState(record, stepId)` | `PipelineResumeState` for resume, and for re-run via DC's `rewindResumeState` |
+| `appendRunLog`, `auditPageFromLog`, `withoutLog` | The capped log and ui-components' `AuditPage` (`{items, nextCursor?}`, newest first) |
+| `recoverInterruptedRuns({store, launch, now?, window?})` | Claim and relaunch active runs at boot; the rest become `interrupted` |
+| `DurableRunner` | `start` / `resume` / `rerun` / `cancel` / `approve` / `update` / `recover` / `close` |
+
+Frames are `{type: 'pipeline:event', eventType, payload: {...meta, runId,
+stepId?, status, runSeq, at}, channel: 'pipeline:run:<id>'}` with a
+monotonically increasing `runSeq` per run — the shape realtime-modules'
+pipeline client and ui-components' EventStream consume. Command errors are
+`DurableCommandError` with an HTTP-style `status` (400 / 404 / 409 / 503).
+
+Host specifics stay in the host: step handlers, command validation, approval
+scope semantics (passed through as `extra`), and any ledger adapter behind
+`RunStore`.
+
 ## Dependencies
 
-One peer: `distributed-core`, for the pipeline and messaging-queue types
-the `PipelineBridge` interface references. No express, no pino, no
+One peer: `distributed-core` (v0.50.0, `9149cb76`), for the pipeline and
+messaging-queue types the `PipelineBridge` interface references and, from
+`/durable`, the executor itself. No express, no pino, no
 service-runtime — logging is accepted structurally via `BridgeLogger`.
 
 ## Versioning

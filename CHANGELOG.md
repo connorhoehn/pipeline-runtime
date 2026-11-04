@@ -11,6 +11,115 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.3.0] — 2026-11-04
+
+### Added
+
+- **`@connorhoehn/pipeline-runtime/durable`** — a new subpath with a reusable
+  durable-run layer over distributed-core's `PipelineExecutor`, generalised
+  from Studio's hand-rolled runner and platform-api's run persistence. The
+  root STABLE surface is unchanged (asserted by `test/public-surface.test.ts`);
+  the subpath has its own export assertion in
+  `test/durable/public-surface.test.ts`.
+  - Types: `DurableRunRecord` (DC `RunStatus` + `interrupted`, `epoch`,
+    `runSeq`, `revision`, `replays`, frozen `definition`, per-step records,
+    slim `checkpoint`, host `meta`), `RunLogEntry`, `DurablePipelineFrame`,
+    and `DurableAuditRow` / `DurableAuditPage` (ui-components' `AuditPage`).
+  - `RunStore` (`get`, `list`, `listByStatus`, `transact` idempotent by
+    command id, `commandRun`, `claim` compare-and-set on epoch) with
+    `InMemoryRunStore`, `JsonFileRunStore` (single writer via a pid lock
+    file, atomic temp-file + fsync + rename) and `runStoreContract()`, a
+    framework-agnostic contract suite (returns `{name, run}` cases).
+  - `foldPipelineEvent` (pure; Studio's folded event set, platform-api's
+    checkpoint slimming via `slimCheckpoint`), `commitRunChange`,
+    `pipelineEventFrame`, `runLogEntry`.
+  - `resumeStateFromRecord`, `rerunState` (wraps DC 0.50.0
+    `rewindResumeState`, fixing the join-arrival bug in Studio's hand-edited
+    re-run checkpoint), `downstreamNodeIds`.
+  - `appendRunLog`, `auditPageFromLog`, `withoutLog`.
+  - `recoverInterruptedRuns`, `markInterrupted`.
+  - `DurableRunner` — `start` / `resume` / `rerun` / `cancel` / `approve`
+    (waits briefly for a resumed executor to reach the gate) / `update` /
+    `recover` / `close`, emitting `pipeline:event` frames on
+    `pipeline:run:<id>` with a per-run monotonic `runSeq`. Uses
+    `PipelineExecutor.dispose()` instead of `cancel()` to release timers.
+- `package.json` `exports` map (`.`, `./durable`, `./package.json`) and
+  `typesVersions` for node10-resolution consumers. `main`/`types` unchanged.
+
+### Changed
+
+- **`distributed-core` peer pin → v0.50.0** (`9149cb76`): executor
+  `dispose()`, no timers after settlement, `rewindResumeState`,
+  `resumeFromStep` checkpoint fallback, injectable `actionDedupStore`. The
+  lockfile shrinks because DC 0.49.0 moved OpenTelemetry/gRPC out of its
+  hard dependencies.
+
+### Known upstream issue
+
+- DC 0.50.0's executor never settles its `run()`/`resume()` promise when
+  `dispose()` lands while it is still awaiting the `pipeline:approval:requested`
+  publish (the approval's cancel hook is registered after the dispose fired).
+  `DurableRunner` does not wait on executor promises, so `close()` and
+  `cancel()` are unaffected; regression tests cover both.
+
+---
+
+## [1.2.1] — 2026-08-25
+
+### Changed
+
+- `distributed-core` peer pin → `7fae4d5b` (a run keeps its triggering `userId`).
+
+---
+
+## [1.2.0] — 2026-08-25
+
+### Added
+
+- Terminal **`rejected`** run status in `PipelineRunStatus`,
+  `PIPELINE_RUN_STATUSES` and `TERMINAL_RUN_STATUSES`, mirroring
+  distributed-core `723c9d35` (a rejected approval gate no longer settles the
+  run `completed`). `distributed-core` peer pin → `723c9d35`.
+
+---
+
+## [1.1.4] — 2026-08-25
+
+### Changed
+
+- `distributed-core` peer pin → `3f363a47` (`create-section-item` action,
+  `actionApiHeaders`).
+
+---
+
+## [1.1.3] — 2026-08-24
+
+### Changed
+
+- `distributed-core` peer pin → `30d17718` (DC-25 durable resume).
+
+---
+
+## [1.1.2] — 2026-08-24
+
+### Changed
+
+- `distributed-core` peer pin → `0b4fd10e` (`retryPolicy` honoured on action
+  nodes).
+
+---
+
+## [1.1.1] — 2026-08-24
+
+### Changed
+
+- `distributed-core` peer pin → `b0d1de7` (unsupported condition expressions
+  fail the step instead of a coin flip; step inputs no longer alias one
+  context). Unblocked platform-api, which could not adopt a newer DC past the
+  old SHA-pinned peer.
+
+---
+
 ## [1.1.0] — 2026-08-23
 
 ### Added

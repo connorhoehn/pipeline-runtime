@@ -246,3 +246,14 @@ consumer, and a locked surface. Future work should be reactive, not invented —
 peer-pin advances, and additive changes when `platform-api` genuinely needs a
 new shape. **Do not grow this package speculatively;** the 0.4.0 approval
 state machine is the cautionary tale.
+
+### 1.3.0 — `/durable` subpath (2026-11-04)
+
+Consumer-driven (Studio now, platform-api next; plan in ai-3d-storymaker
+`docs/studio-ux/11-shared-pipeline-stack.md`): durable run records, `RunStore`
+(in-memory + JSON file + contract suite), the event fold, resume / re-run
+state on DC 0.50.0 `rewindResumeState`, boot recovery and `DurableRunner`.
+Follow-ups: Studio adapter onto its work ledger; platform-api
+`RunRecordRepository` over DynamoDB running `runStoreContract`; report the DC
+0.50.0 dispose-during-approval-emit hang upstream (see CHANGELOG 1.3.0).
+

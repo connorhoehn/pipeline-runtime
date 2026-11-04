@@ -1,0 +1,253 @@
+// End-to-end: DurableRunner over the real distributed-core PipelineExecutor.
+
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import * as path from 'node:path';
+import {
+  auditPageFromLog,
+  DurableCommandError,
+  DurableRunner,
+  InMemoryRunStore,
+  JsonFileRunStore,
+  type DurablePipelineFrame,
+  type DurableRunnerOptions,
+  type RunStore,
+} from '../../src/durable';
+import {
+  approvalPipeline,
+  forkJoinPipeline,
+  linearPipeline,
+  settled,
+  waitFor,
+  workHandler,
+} from './helpers';
+
+const runners: DurableRunner[] = [];
+const stores: RunStore[] = [];
+let dir: string;
+
+beforeEach(async () => {
+  dir = await mkdtemp(path.join(tmpdir(), 'durable-e2e-'));
+});
+afterEach(async () => {
+  for (const r of runners.splice(0)) await r.close();
+  for (const s of stores.splice(0)) await s.close?.();
+  await rm(dir, { recursive: true, force: true });
+});
+
+function makeRunner(store: RunStore, extra: Partial<DurableRunnerOptions> = {}) {
+  const frames: DurablePipelineFrame[] = [];
+  const runner = new DurableRunner({
+    store,
+    ownerNodeId: 'test-node',
+    emit: (f) => frames.push(f),
+    executorOptions: { speedMultiplier: 0.01 },
+    ...extra,
+  });
+  runners.push(runner);
+  return { runner, frames };
+}
+async function fileStore(name = 'runs.json') {
+  const s = await JsonFileRunStore.open(path.join(dir, name));
+  stores.push(s);
+  return s;
+}
+
+describe('DurableRunner end to end', () => {
+  it('start → approval → approve completes, with ordered frames and an audit trail', async () => {
+    const store = new InMemoryRunStore();
+    const { calls, handlers } = workHandler();
+    const { runner, frames } = makeRunner(store, { customStepHandlers: handlers, exclusiveBy: 'workId' });
+    const started = await runner.start({
+      definition: approvalPipeline(),
+      commandId: 'start-1',
+      meta: { workId: 'w1' },
+    });
+    expect(started.duplicate).toBe(false);
+    const runId = started.runId;
+    await waitFor(store, runId, (r) => r.status === 'awaiting_approval');
+
+    // Idempotent start, and one active run per key.
+    expect((await runner.start({ definition: approvalPipeline(), commandId: 'start-1' })).duplicate).toBe(true);
+    const again = await runner.start({ definition: approvalPipeline(), commandId: 'start-2', meta: { workId: 'w1' } });
+    expect(again).toMatchObject({ runId, resumed: true, duplicate: false });
+    expect((await runner.activeFor('workId', 'w1'))?.id).toBe(runId);
+
+    await expect(runner.approve(runId, 'a', 'approve')).rejects.toMatchObject({ status: 400 });
+    const approved = await runner.approve(runId, 'gate', 'approve', {
+      commandId: 'approve-1',
+      comment: 'ok',
+      extra: { scope: { setId: 's1' } },
+    });
+    expect(approved.duplicate).toBe(false);
+    expect((await runner.approve(runId, 'gate', 'approve', { commandId: 'approve-1' })).duplicate).toBe(true);
+
+    const done = await waitFor(store, runId, settled);
+    expect(done.status).toBe('completed');
+    expect(done.steps.gate.outputs).toEqual({ decision: 'approve', comment: 'ok' });
+    expect(done.steps.gate.approvals?.[0]).toMatchObject({ userId: 'local', decision: 'approve', scope: { setId: 's1' } });
+    expect(done.steps.b.outputs).toEqual({ call: 1 });
+    expect(calls).toEqual({ a: 1, b: 1 });
+    expect(done.steps.trigger).toBeUndefined();
+    expect(done.checkpoint?.steps.a.output).toBeDefined();
+
+    // Frames: one channel, runSeq strictly increasing, meta carried.
+    const seqs = frames.map((f) => f.payload.runSeq);
+    expect(seqs).toEqual([...seqs].sort((x, y) => x - y));
+    expect(new Set(seqs).size).toBe(seqs.length);
+    expect(frames.every((f) => f.channel === `pipeline:run:${runId}` && f.payload.workId === 'w1')).toBe(true);
+    expect(frames[0]).toMatchObject({ type: 'pipeline:event', eventType: 'pipeline.start', payload: { runSeq: 1 } });
+    expect(frames.at(-1)?.eventType).toBe('pipeline:run:completed');
+
+    const page = auditPageFromLog(done, { actions: 'pipeline.approve' });
+    expect(page.items).toHaveLength(1);
+    expect(page.items[0]).toMatchObject({ actorUserId: 'local', decision: 'approved', runId, pipelineId: 'approval-pipeline' });
+  });
+
+  it('a rejected gate settles rejected', async () => {
+    const store = new InMemoryRunStore();
+    const { handlers } = workHandler();
+    const { runner } = makeRunner(store, { customStepHandlers: handlers });
+    const { runId } = await runner.start({ definition: approvalPipeline(), commandId: 's' });
+    await waitFor(store, runId, (r) => r.status === 'awaiting_approval');
+    await runner.approve(runId, 'gate', 'reject', { comment: 'no' });
+    const done = await waitFor(store, runId, settled);
+    expect(done.status).toBe('rejected');
+    expect(done.rejection).toMatchObject({ stepId: 'gate', comment: 'no' });
+    expect(done.log?.at(-1)?.message).toBe('no');
+  });
+
+  it('failure → resume continues from the checkpoint without re-running finished steps', async () => {
+    const store = new InMemoryRunStore();
+    const { calls, handlers } = workHandler({
+      flaky: (n) => (n === 1 ? { status: 'failed', error: 'boom', retry: false, code: 'flaky_down', meta: { hint: 'retry' } } : undefined),
+    });
+    const { runner } = makeRunner(store, { customStepHandlers: handlers });
+    const { runId } = await runner.start({ definition: linearPipeline(), commandId: 's' });
+    const failed = await waitFor(store, runId, settled);
+    expect(failed.status).toBe('failed');
+    expect(failed.error).toMatchObject({ stepId: 'flaky', message: 'boom', code: 'flaky_down' });
+    expect(failed.steps.flaky).toMatchObject({ status: 'failed', code: 'flaky_down', meta: { hint: 'retry' } });
+
+    await expect(runner.rerun(runId, 'nope')).rejects.toMatchObject({ status: 400 });
+    await expect(runner.resume(runId, { expectedRevision: 0 })).rejects.toMatchObject({ status: 409 });
+    const resumed = await runner.resume(runId, { commandId: 'resume-1', expectedRevision: failed.revision });
+    expect(resumed.record.epoch).toBe(2);
+    const done = await waitFor(store, runId, settled);
+    expect(done.status).toBe('completed');
+    expect(done.error).toBeNull();
+    expect(calls).toEqual({ a: 1, flaky: 2, b: 1 });
+    await expect(runner.resume(runId)).rejects.toBeInstanceOf(DurableCommandError);
+  });
+
+  it('a throwing handler fails the step with its code', async () => {
+    const store = new InMemoryRunStore();
+    const { handlers } = workHandler({
+      a: () => {
+        throw Object.assign(new Error('refused here'), { code: 'policy' });
+      },
+      flaky: () => {
+        throw new Error('plain');
+      },
+    });
+    const { runner } = makeRunner(store, { customStepHandlers: handlers });
+    const { runId } = await runner.start({ definition: linearPipeline(), commandId: 's' });
+    const failed = await waitFor(store, runId, settled);
+    expect(failed.steps.a).toMatchObject({ status: 'failed', code: 'policy', error: 'refused here' });
+  });
+
+  it('rerun from a step after a restart, below a fork/join, re-runs only that branch', async () => {
+    const file = path.join(dir, 'runs.json');
+    let store = await JsonFileRunStore.open(file);
+    const counts = workHandler();
+    const first = makeRunner(store, { customStepHandlers: counts.handlers });
+    const { runId } = await first.runner.start({ definition: forkJoinPipeline(), commandId: 's' });
+    const done = await waitFor(store, runId, settled);
+    expect(done.status).toBe('completed');
+    expect(counts.calls).toEqual({ left: 1, right: 1, after: 1 });
+    await first.runner.close();
+    await store.close();
+
+    // A new process over the same file.
+    store = await fileStore();
+    const { runner, frames } = makeRunner(store, { customStepHandlers: counts.handlers });
+    await expect(runner.rerun(runId, 'right', { expectedRevision: 1 })).rejects.toMatchObject({ status: 409 });
+    const rerun = await runner.rerun(runId, 'right', { commandId: 'rerun-1' });
+    expect(rerun.record).toMatchObject({ status: 'running', replays: 1, epoch: 2 });
+    expect(rerun.record.steps.right).toEqual({ status: 'pending', replay: 1 });
+    expect(rerun.record.steps.left.status).toBe('completed');
+    const after = await waitFor(store, runId, settled);
+    expect(after.status).toBe('completed');
+    expect(after.steps.after.replay).toBe(1);
+    expect(counts.calls).toEqual({ left: 1, right: 2, after: 2 });
+    expect(frames[0]).toMatchObject({ eventType: 'pipeline.rerun', payload: { stepId: 'right' } });
+    expect((await runner.rerun(runId, 'right', { commandId: 'rerun-1' })).duplicate).toBe(true);
+  });
+
+  it('cancel disposes the executor and records the outcome in one change', async () => {
+    const store = new InMemoryRunStore();
+    const cancelled: string[] = [];
+    const { handlers } = workHandler({
+      a: (_n, signal) =>
+        new Promise((resolve) => signal.addEventListener('abort', () => resolve({ status: 'cancelled' }), { once: true })),
+    });
+    const { runner } = makeRunner(store, {
+      customStepHandlers: handlers,
+      hooks: { onCancel: (_r, stepId) => void cancelled.push(stepId) },
+    });
+    const { runId } = await runner.start({ definition: linearPipeline(), commandId: 's' });
+    await waitFor(store, runId, (r) => r.steps.a.status === 'running');
+    const res = await runner.cancel(runId, { commandId: 'cancel-1' });
+    expect(res.record.status).toBe('cancelled');
+    expect(res.record.steps.a.status).toBe('cancelled');
+    expect(res.record.steps.b.status).toBe('skipped');
+    expect(cancelled).toEqual(['a']);
+    expect((await runner.cancel(runId, { commandId: 'cancel-1' })).duplicate).toBe(true);
+    await expect(runner.cancel(runId)).rejects.toMatchObject({ status: 409 });
+    await new Promise((r) => setTimeout(r, 50));
+    expect((await store.get(runId))?.status).toBe('cancelled');
+    expect(runner.isLive(runId)).toBe(false);
+  });
+
+  it('close() records no outcome; recover() resumes the same run id and approve waits for the gate', async () => {
+    let store = await fileStore('a.json');
+    const counts = workHandler();
+    const first = makeRunner(store, { customStepHandlers: counts.handlers });
+    const { runId } = await first.runner.start({ definition: approvalPipeline(), commandId: 's', meta: { workId: 'w' } });
+    const waiting = await waitFor(store, runId, (r) => r.status === 'awaiting_approval');
+    await first.runner.close();
+    await expect(first.runner.start({ definition: approvalPipeline(), commandId: 'x' })).rejects.toMatchObject({ status: 503 });
+    expect((await store.get(runId))?.revision).toBe(waiting.revision);
+    await store.close();
+    stores.splice(stores.indexOf(store), 1);
+
+    store = await fileStore('a.json');
+    const { runner, frames } = makeRunner(store, { customStepHandlers: counts.handlers });
+    const recovered = await runner.recover();
+    expect(recovered).toMatchObject({ scanned: 1, resumed: [runId], interrupted: [], claimLost: [] });
+    expect(frames[0]).toMatchObject({ eventType: 'pipeline:run:recovered' });
+    // Straight after recover() the resumed executor may not have reached the gate.
+    await runner.approve(runId, 'gate', 'approve');
+    const done = await waitFor(store, runId, settled);
+    expect(done).toMatchObject({ id: runId, status: 'completed', epoch: 2, owner: 'test-node' });
+    expect(counts.calls).toEqual({ a: 1, b: 1 });
+  });
+
+  it('recover() marks a run interrupted when it cannot be resumed', async () => {
+    const store = new InMemoryRunStore();
+    const { handlers } = workHandler();
+    const seed = makeRunner(store, { customStepHandlers: handlers });
+    const { runId } = await seed.runner.start({ definition: approvalPipeline(), commandId: 's' });
+    await waitFor(store, runId, (r) => r.status === 'awaiting_approval');
+    await seed.runner.close();
+    // The executor refuses to construct: a handler registered under the wrong kind.
+    const broken = new Map([['test:work', { ...handlers.get('test:work')!, kind: 'other' }]]);
+    const { runner, frames } = makeRunner(store, { customStepHandlers: broken });
+    const res = await runner.recover();
+    expect(res.interrupted).toEqual([runId]);
+    const rec = await store.get(runId);
+    expect(rec?.status).toBe('interrupted');
+    expect(rec?.error?.message).toMatch(/Could not resume after restart/);
+    expect(frames.at(-1)).toMatchObject({ eventType: 'pipeline:run:interrupted', payload: { status: 'interrupted' } });
+  });
+});
