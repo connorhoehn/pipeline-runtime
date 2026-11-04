@@ -36,7 +36,7 @@ What remains is a shared contract between two in-process neighbours:
 | Consumer | What they import | Status |
 |---|---|---|
 | `platform-api` | `wirePipelineBridge`, `PipelineBridge`, `PipelineRunStatus`, `PipelineStepStatus` | Live |
-| Studio (`ai-3d-storymaker`) | `/durable` (`DurableRunner`, `RunStore`, …) | Adopting 1.3.0 (vendored tarball) |
+| Studio (`ai-3d-storymaker`) | `/durable` (`DurableRunner`, `RunStore`, …) | Adopting 1.3.x (vendored tarball) |
 
 ## `/durable` subpath (1.3.0)
 
@@ -86,8 +86,8 @@ No service to run — this is a library.
 
 One peer dependency; nothing is bundled.
 
-- **`distributed-core`** — pinned to `#9149cb7686644b08a1947888d1ab314502a04277`
-  (v0.50.0), as both peer and dev dependency (full SHA, `github:` spec). Do
+- **`distributed-core`** — pinned to `#eea5c874766dea15b8b1f58b969af991b289a42c`
+  (v0.50.1), as both peer and dev dependency (full SHA, `github:` spec). Do
   **not** pin v0.42.0: it shipped stale JavaScript and is inert (see CHANGELOG
   1.0.2). `/durable` needs ≥ v0.50.0 (`PipelineExecutor.dispose()`,
   `rewindResumeState`). Imports via sub-paths: `PipelineRunSnapshot`/`PendingApprovalRow`/`ContextPatch`/

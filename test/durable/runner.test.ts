@@ -179,8 +179,8 @@ describe('DurableRunner commands', () => {
   });
 
   it('close() while the executor is still publishing approval:requested does not hang', async () => {
-    // Regression: distributed-core 0.50.0's executor never settles when it is
-    // disposed between that emit and registering its cancel hook.
+    // Regression: distributed-core 0.50.0's executor never settled when it was
+    // disposed between that emit and registering its cancel hook (fixed in 0.50.1).
     const store = new InMemoryRunStore();
     const { handlers } = workHandler();
     let closing: Promise<void> | undefined;

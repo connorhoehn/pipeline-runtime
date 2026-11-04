@@ -581,10 +581,6 @@ export class DurableRunner {
         live.stopped = true;
         live.executor.dispose();
       });
-    // Not tracked: after dispose() a distributed-core 0.50.0 executor that was
-    // between emitting `pipeline:approval:requested` (or starting a sleep) and
-    // registering its cancel hook never settles. Nothing waits on it; it holds
-    // no timers, so the process still exits.
     live.done = done;
     return live;
   }

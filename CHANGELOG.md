@@ -11,6 +11,16 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.3.1] — 2026-11-04
+
+### Changed
+
+- **`distributed-core` peer pin → v0.50.1** (`eea5c874`): the executor's
+  `run()`/`resume()` now settles when `dispose()` lands while it is awaiting
+  the `pipeline:approval:requested` publish. This closes the known upstream
+  issue noted in 1.3.0. `DurableRunner` behaviour is unchanged (it still does
+  not wait on executor promises); the regression tests stay.
+
 ## [1.3.0] — 2026-11-04
 
 ### Added
@@ -53,14 +63,6 @@ Versions follow [Semantic Versioning](https://semver.org/).
   `resumeFromStep` checkpoint fallback, injectable `actionDedupStore`. The
   lockfile shrinks because DC 0.49.0 moved OpenTelemetry/gRPC out of its
   hard dependencies.
-
-### Known upstream issue
-
-- DC 0.50.0's executor never settles its `run()`/`resume()` promise when
-  `dispose()` lands while it is still awaiting the `pipeline:approval:requested`
-  publish (the approval's cancel hook is registered after the dispose fired).
-  `DurableRunner` does not wait on executor promises, so `close()` and
-  `cancel()` are unaffected; regression tests cover both.
 
 ---
 

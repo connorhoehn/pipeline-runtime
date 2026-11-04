@@ -254,6 +254,6 @@ Consumer-driven (Studio now, platform-api next; plan in ai-3d-storymaker
 (in-memory + JSON file + contract suite), the event fold, resume / re-run
 state on DC 0.50.0 `rewindResumeState`, boot recovery and `DurableRunner`.
 Follow-ups: Studio adapter onto its work ledger; platform-api
-`RunRecordRepository` over DynamoDB running `runStoreContract`; report the DC
-0.50.0 dispose-during-approval-emit hang upstream (see CHANGELOG 1.3.0).
+`RunRecordRepository` over DynamoDB running `runStoreContract`. The DC 0.50.0
+dispose-during-approval-emit hang was fixed upstream in DC 0.50.1 (1.3.1).
 

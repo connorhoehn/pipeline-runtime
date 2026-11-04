@@ -97,7 +97,7 @@ scope semantics (passed through as `extra`), and any ledger adapter behind
 
 ## Dependencies
 
-One peer: `distributed-core` (v0.50.0, `9149cb76`), for the pipeline and
+One peer: `distributed-core` (v0.50.1, `eea5c874`), for the pipeline and
 messaging-queue types the `PipelineBridge` interface references and, from
 `/durable`, the executor itself. No express, no pino, no
 service-runtime — logging is accepted structurally via `BridgeLogger`.
