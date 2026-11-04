@@ -27,7 +27,12 @@ import {
   pipelineEventFrame,
   type DescribeChange,
 } from './fold';
-import { markInterrupted, recoverInterruptedRuns, type RecoverInterruptedRunsResult } from './recover';
+import {
+  markInterrupted,
+  recoverInterruptedRuns,
+  type RecoverInterruptedRunsResult,
+  type UnrecoverableRunPolicy,
+} from './recover';
 import { downstreamNodeIds, rerunState, resumeStateFromRecord } from './resume';
 import type { RunStore } from './store';
 import {
@@ -128,6 +133,8 @@ export interface DurableRunnerOptions {
   maxCheckpointBytes?: number;
   /** Recovery window for `recover()`; see `recoverInterruptedRuns`. */
   recoveryWindowMs?: number;
+  /** Default policy for runs `recover()` cannot claim; see `recoverInterruptedRuns`. Default `'skip'`. */
+  onUnrecoverable?: UnrecoverableRunPolicy;
 }
 
 export interface StartRunOptions {
@@ -628,13 +635,14 @@ export class DurableRunner {
   // ------------------------------------------------------------- lifecycle
 
   /** Resume every active run in the store (boot). */
-  recover(): Promise<RecoverInterruptedRunsResult> {
+  recover(opts: { onUnrecoverable?: UnrecoverableRunPolicy } = {}): Promise<RecoverInterruptedRunsResult> {
     this.assertOpen();
     const owner = this.opts.ownerNodeId;
     this.recovering = recoverInterruptedRuns({
       store: this.store,
       owner,
       window: this.opts.recoveryWindowMs,
+      onUnrecoverable: opts.onUnrecoverable ?? this.opts.onUnrecoverable,
       skip: (r) => this.live.has(r.id),
       claim: async (r) => {
         const res = await this.update(r.id, `pipeline:${r.id}:epoch:${r.epoch + 1}`, (rec) => {

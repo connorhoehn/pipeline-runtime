@@ -250,4 +250,62 @@ describe('DurableRunner end to end', () => {
     expect(rec?.error?.message).toMatch(/Could not resume after restart/);
     expect(frames.at(-1)).toMatchObject({ eventType: 'pipeline:run:interrupted', payload: { status: 'interrupted' } });
   });
+
+  // A store whose scan returns a stale epoch, so the runner's claim loses.
+  function staleScan(store: RunStore): RunStore {
+    return new Proxy(store, {
+      get(target, prop, recv) {
+        if (prop === 'listByStatus')
+          return async (...a: Parameters<RunStore['listByStatus']>) =>
+            (await target.listByStatus(...a)).map((r) => ({ ...r, epoch: r.epoch - 1 }));
+        const v = Reflect.get(target, prop, recv);
+        return typeof v === 'function' ? v.bind(target) : v;
+      },
+    });
+  }
+
+  async function seedAwaiting() {
+    const store = new InMemoryRunStore();
+    const { handlers } = workHandler();
+    const seed = makeRunner(store, { customStepHandlers: handlers });
+    const { runId } = await seed.runner.start({ definition: approvalPipeline(), commandId: 's' });
+    await waitFor(store, runId, (r) => r.status === 'awaiting_approval');
+    await seed.runner.close();
+    return { store, handlers, runId };
+  }
+
+  it("recover() skips a lost-claim run by default and interrupts it with onUnrecoverable: 'interrupt'", async () => {
+    const { store, handlers, runId } = await seedAwaiting();
+    const a = makeRunner(staleScan(store), { customStepHandlers: handlers });
+    expect(await a.runner.recover()).toMatchObject({ claimLost: [runId], interrupted: [], resumed: [] });
+    expect((await store.get(runId))?.status).toBe('awaiting_approval');
+    expect(a.frames).toEqual([]);
+
+    const b = makeRunner(staleScan(store), { customStepHandlers: handlers, onUnrecoverable: 'interrupt' });
+    expect(await b.runner.recover()).toMatchObject({ claimLost: [runId], interrupted: [runId], resumed: [] });
+    const rec = await store.get(runId);
+    expect(rec).toMatchObject({ status: 'interrupted', error: { message: 'Could not resume after restart: Pipeline run moved' } });
+    expect(rec?.log?.at(-1)).toMatchObject({ eventType: 'pipeline:run:interrupted' });
+    expect(b.frames.at(-1)).toMatchObject({ eventType: 'pipeline:run:interrupted', payload: { status: 'interrupted' } });
+    // Resume continues it.
+    await b.runner.resume(runId, { commandId: 'r' });
+    await waitFor(store, runId, (r) => r.status === 'awaiting_approval');
+  });
+
+  it('recover({onUnrecoverable}) overrides the runner option', async () => {
+    const { store, handlers, runId } = await seedAwaiting();
+    const a = makeRunner(staleScan(store), { customStepHandlers: handlers, onUnrecoverable: 'interrupt' });
+    expect(await a.runner.recover({ onUnrecoverable: 'skip' })).toMatchObject({ interrupted: [] });
+    const b = makeRunner(staleScan(store), { customStepHandlers: handlers });
+    expect(await b.runner.recover({ onUnrecoverable: 'interrupt' })).toMatchObject({ interrupted: [runId] });
+  });
+
+  it.each(['skip', 'interrupt'] as const)('recover() interrupts a run with no definition (%s)', async (mode) => {
+    const { store, handlers, runId } = await seedAwaiting();
+    await store.transact(runId, 'break', (cur) => ({ ...cur!, definition: undefined as never, checkpoint: null }));
+    const { runner, frames } = makeRunner(store, { customStepHandlers: handlers, onUnrecoverable: mode });
+    expect(await runner.recover()).toMatchObject({ interrupted: [runId], resumed: [] });
+    expect((await store.get(runId))?.status).toBe('interrupted');
+    expect(frames.at(-1)).toMatchObject({ eventType: 'pipeline:run:interrupted' });
+  });
 });

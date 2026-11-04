@@ -223,6 +223,53 @@ describe('recoverInterruptedRuns', () => {
     expect(res2.claimLost).toEqual(['a']);
   });
 
+  it("onUnrecoverable: 'interrupt' marks a lost-claim run interrupted; 'skip' leaves it", async () => {
+    const seedLost = async () => {
+      const store = new InMemoryRunStore();
+      await store.transact('lost', 's', () => sampleRunRecord('lost', { status: 'running' }));
+      await store.transact('gone', 's2', () => sampleRunRecord('gone', { status: 'running' }));
+      return store;
+    };
+    const lostClaim = (store: InMemoryRunStore) => async (r: { id: string }) => {
+      // Another process finished 'gone' between the scan and the claim.
+      if (r.id === 'gone') await store.transact('gone', 'fin', (cur) => ({ ...cur!, status: 'completed' }));
+      return null;
+    };
+    const skipStore = await seedLost();
+    const skipped = await recoverInterruptedRuns({ store: skipStore, launch: () => {}, claim: lostClaim(skipStore) });
+    expect(skipped).toMatchObject({ claimLost: ['lost', 'gone'], interrupted: [] });
+    expect((await skipStore.get('lost'))?.status).toBe('running');
+
+    const store = await seedLost();
+    const res = await recoverInterruptedRuns({
+      store,
+      launch: () => {},
+      claim: lostClaim(store),
+      onUnrecoverable: 'interrupt',
+    });
+    expect(res).toMatchObject({ claimLost: ['lost', 'gone'], interrupted: ['lost'], resumed: [] });
+    const rec = await store.get('lost');
+    expect(rec).toMatchObject({ status: 'interrupted', error: { message: 'Could not resume after restart: Pipeline run moved' } });
+    expect(rec?.log?.at(-1)).toMatchObject({ eventType: 'pipeline:run:interrupted' });
+    expect((await store.get('gone'))?.status).toBe('completed');
+  });
+
+  it('a run that cannot launch (missing definition) is interrupted in both modes', async () => {
+    for (const mode of ['skip', 'interrupt'] as const) {
+      const store = new InMemoryRunStore();
+      await store.transact('a', 's', () => sampleRunRecord('a', { status: 'running' }));
+      const res = await recoverInterruptedRuns({
+        store,
+        onUnrecoverable: mode,
+        launch: () => {
+          throw new Error('Pipeline definition missing');
+        },
+      });
+      expect(res).toMatchObject({ resumed: [], interrupted: ['a'], claimLost: [] });
+      expect((await store.get('a'))?.status).toBe('interrupted');
+    }
+  });
+
   it('markInterrupted is idempotent per epoch and leaves finished runs alone', async () => {
     const store = new InMemoryRunStore();
     await store.transact('a', 's', () => sampleRunRecord('a', { status: 'completed' }));

@@ -51,6 +51,7 @@ export {
   markInterrupted,
   type RecoverInterruptedRunsOptions,
   type RecoverInterruptedRunsResult,
+  type UnrecoverableRunPolicy,
 } from './recover';
 export {
   DurableRunner,

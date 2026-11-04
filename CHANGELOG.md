@@ -11,6 +11,22 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.4.0] — 2026-11-04
+
+### Added
+
+- **`onUnrecoverable?: 'skip' | 'interrupt'`** on `recoverInterruptedRuns`
+  options, `DurableRunnerOptions` and `DurableRunner.recover({onUnrecoverable})`
+  (the argument overrides the runner option), plus the exported type
+  `UnrecoverableRunPolicy`. With `'interrupt'`, a run whose claim is lost is
+  re-read and, if still active, marked `interrupted` via `markInterrupted`
+  (reason `Could not resume after restart: Pipeline run moved`); its id is
+  listed in both `claimLost` and `interrupted`, and `DurableRunner` emits the
+  usual `pipeline:run:interrupted` frame and log entry. Default `'skip'` keeps
+  1.3.x behaviour (platform-api). Runs whose launch throws (e.g. missing
+  definition) are interrupted in both modes, as before. Lets Studio drop its
+  own claim-lost loop.
+
 ## [1.3.1] — 2026-11-04
 
 ### Changed

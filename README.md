@@ -65,6 +65,9 @@ const runner = new DurableRunner({
   hooks: { beforeStart, onCancel, adoptDefinition, describe },
 });
 await runner.recover();               // resume what the last process left active
+// Runs another process claimed are skipped by default; pass
+// onUnrecoverable: 'interrupt' (runner option or recover() argument, 1.4.0)
+// to mark them `interrupted` instead, so the UI can offer Resume.
 
 const { runId } = await runner.start({ definition, meta: { workId }, commandId });
 await runner.approve(runId, 'review', 'approve', { comment, extra: { scope } });
@@ -82,7 +85,7 @@ await runner.close();                 // dispose executors, record no outcome
 | `foldPipelineEvent(record, type, payload, at, opts?)` | Pure fold of one executor event → `{record, changed, change?}`; checkpoints slimmed by `slimCheckpoint` |
 | `resumeStateFromRecord(record)`, `rerunState(record, stepId)` | `PipelineResumeState` for resume, and for re-run via DC's `rewindResumeState` |
 | `appendRunLog`, `auditPageFromLog`, `withoutLog` | The capped log and ui-components' `AuditPage` (`{items, nextCursor?}`, newest first) |
-| `recoverInterruptedRuns({store, launch, now?, window?})` | Claim and relaunch active runs at boot; the rest become `interrupted` |
+| `recoverInterruptedRuns({store, launch, now?, window?, onUnrecoverable?})` | Claim and relaunch active runs at boot; windowed-out and unlaunchable runs become `interrupted`. Lost claims are skipped (`'skip'`, default) or marked `interrupted` (`'interrupt'`) |
 | `DurableRunner` | `start` / `resume` / `rerun` / `cancel` / `approve` / `update` / `recover` / `close` |
 
 Frames are `{type: 'pipeline:event', eventType, payload: {...meta, runId,

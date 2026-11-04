@@ -31,7 +31,22 @@ export interface RecoverInterruptedRunsOptions {
   claim?: (record: DurableRunRecord) => Promise<DurableRunRecord | null>;
   /** Record that a run could not be resumed. Default: `markInterrupted`. */
   interrupt?: (record: DurableRunRecord, reason: string) => Promise<unknown>;
+  /**
+   * What to do with a run whose claim is lost (another process won, or the
+   * claim threw). `'skip'` (default) leaves it as is and lists it only in
+   * `claimLost`. `'interrupt'` re-reads it and, if it is still active, marks
+   * it `interrupted` via `interrupt` so a host can offer Resume; the id is
+   * then listed in both `claimLost` and `interrupted`. Runs whose launch
+   * throws are marked `interrupted` in either mode.
+   */
+  onUnrecoverable?: UnrecoverableRunPolicy;
 }
+
+/** See `RecoverInterruptedRunsOptions.onUnrecoverable`. */
+export type UnrecoverableRunPolicy = 'skip' | 'interrupt';
+
+/** Reason recorded on a run interrupted because its claim was lost. */
+const CLAIM_LOST_REASON = 'Could not resume after restart: Pipeline run moved';
 
 export interface RecoverInterruptedRunsResult {
   scanned: number;
@@ -103,6 +118,13 @@ export async function recoverInterruptedRuns(
     }
     if (!claimed) {
       result.claimLost.push(record.id);
+      if (opts.onUnrecoverable === 'interrupt') {
+        const current = await store.get(record.id).catch(() => null);
+        if (current && ACTIVE_RUN_STATUSES.includes(current.status)) {
+          await interrupt(current, CLAIM_LOST_REASON).catch(() => {});
+          result.interrupted.push(record.id);
+        }
+      }
       continue;
     }
     try {
