@@ -9,6 +9,9 @@ import type {
   JsonPatchOperation,
   PipelineRunSnapshot as DCPipelineRunSnapshot,
   PendingApprovalRow as DCPendingApprovalRow,
+  PipelineDefinition,
+  PipelineResumeState,
+  RunStatus,
 } from 'distributed-core/applications/pipeline';
 import type {
   QueueInspector,
@@ -60,12 +63,40 @@ export interface PipelineBridge {
    * re-running its succeeded upstream steps. Delegates to
    * `PipelineModule.resumeFromStep`. Returns the terminal `PipelineRun`
    * snapshot after the resumed dispatch loop settles. Throws when the run
-   * is unknown to this node, or when the run is not in a resumable state.
+   * is unknown to this node (and no fallback state was supplied), or when
+   * the run is not in a resumable state.
+   *
+   * 1.5.0 widened `options` with distributed-core 0.50's checkpoint fallback
+   * (all optional): with no live executor holding the run (evicted, or the
+   * process restarted), `definition` + `resumeState` are rewound and
+   * continued on a fresh executor under the same runId.
    */
   resumeFromStep?(
     runId: string,
     fromNodeId: string,
-    options?: { breakpoints?: string[]; allowCompleted?: boolean },
+    options?: {
+      breakpoints?: string[];
+      allowCompleted?: boolean;
+      /**
+       * Terminal statuses this call may rewind from, on both the live and
+       * fallback paths. Replaces the default resumable set (`['failed']`,
+       * or `['failed', 'completed']` with `allowCompleted`).
+       */
+      allowStatuses?: RunStatus[];
+      /** Checkpoint fallback only (no live executor): the exact graph the run executed. */
+      definition?: PipelineDefinition;
+      /** Checkpoint fallback only (no live executor): checkpoint-derived state of the run. */
+      resumeState?: PipelineResumeState;
+      /** Checkpoint fallback only (no live executor): the run's recorded terminal status. */
+      runStatus?: RunStatus;
+      /** Checkpoint fallback only (no live executor): the fresh executor's `speedMultiplier`. */
+      speedMultiplier?: number;
+      /**
+       * Keep approval decisions on rewound steps. Default `true` on the live
+       * path, `false` on the checkpoint fallback (a re-run re-decides).
+       */
+      preserveApprovals?: boolean;
+    },
   ): Promise<unknown>;
   /**
    * hub#2226: edit-and-continue. Apply a patch to the run's accumulated

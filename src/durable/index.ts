@@ -12,6 +12,7 @@ export {
   DEFAULT_MAX_CHECKPOINT_BYTES,
   foldPipelineEvent,
   slimCheckpoint,
+  type SlimCheckpointOptions,
   commitRunChange,
   runLogEntry,
   pipelineEventFrame,
@@ -23,6 +24,8 @@ export {
 export {
   RUN_LOG_LIMIT,
   appendRunLog,
+  trimRunLogs,
+  type TrimRunLogsOptions,
   auditPageFromLog,
   auditAction,
   withoutLog,

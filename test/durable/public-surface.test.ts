@@ -34,6 +34,7 @@ describe('durable subpath — runtime exports', () => {
       'runStoreContract',
       'sampleRunRecord',
       'slimCheckpoint',
+      'trimRunLogs',
       'withoutLog',
     ]);
   });
@@ -51,5 +52,7 @@ describe('package.json exports map', () => {
     expect(pkg.exports['./durable']).toEqual({ types: './dist/durable/index.d.ts', default: './dist/durable/index.js' });
     expect(pkg.typesVersions['*'].durable).toEqual(['dist/durable/index.d.ts']);
     expect(pkg.files).toContain('dist/**/*');
+    expect(pkg.files).toContain('LICENSE');
+    expect(pkg.license).toBe('MIT');
   });
 });

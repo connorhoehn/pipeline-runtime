@@ -1,7 +1,8 @@
 {
   "name": "@connorhoehn/pipeline-runtime",
-  "version": "1.4.0",
-  "description": "Shared pipeline contract — PipelineBridge interface, canonical pipeline types, in-process bridge wiring, and (subpath /durable) durable pipeline runs. Consumed by platform-api and Studio.",
+  "version": "1.5.0",
+  "description": "Shared pipeline contract \u2014 PipelineBridge interface, canonical pipeline types, in-process bridge wiring, and (subpath /durable) durable pipeline runs. Consumed by platform-api and Studio.",
+  "license": "MIT",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "exports": {
@@ -24,7 +25,8 @@
   },
   "files": [
     "dist/**/*",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
     "build": "rm -rf dist && tsc",

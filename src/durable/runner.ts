@@ -131,6 +131,13 @@ export interface DurableRunnerOptions {
   /** Per-run log cap. Default 500. */
   logCap?: number;
   maxCheckpointBytes?: number;
+  /**
+   * Keep the accumulated `context` on stored checkpoints. Default `true`.
+   * With `false`, checkpoints omit it (smaller records; the budget is
+   * measured without it) and resume / re-run rebuild it from completed step
+   * outputs. Leave it on if anything reads `checkpoint.context`.
+   */
+  checkpointContext?: boolean;
   /** Recovery window for `recover()`; see `recoverInterruptedRuns`. */
   recoveryWindowMs?: number;
   /** Default policy for runs `recover()` cannot claim; see `recoverInterruptedRuns`. Default `'skip'`. */
@@ -206,7 +213,11 @@ const isActive = (r: Pick<DurableRunRecord, 'status'>) => ACTIVE_RUN_STATUSES.in
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** A rewound resume state as the record's slim checkpoint. */
-function checkpointFromState(state: PipelineResumeState, prev: DurableCheckpoint | null): DurableCheckpoint {
+function checkpointFromState(
+  state: PipelineResumeState,
+  prev: DurableCheckpoint | null,
+  withContext = true,
+): DurableCheckpoint {
   const steps: DurableCheckpoint['steps'] = {};
   for (const [id, s] of Object.entries(state.steps ?? {})) {
     const { input: _input, llm: _llm, agent: _agent, images: _images, ...rest } = s as typeof s & Record<string, unknown>;
@@ -217,7 +228,7 @@ function checkpointFromState(state: PipelineResumeState, prev: DurableCheckpoint
     ...(prev?.at ? { at: prev.at } : {}),
     currentStepIds: [...state.currentStepIds],
     completedStepCount: state.completedStepCount ?? prev?.completedStepCount ?? 0,
-    context: clone(state.context),
+    ...(withContext ? { context: clone(state.context) } : {}),
     steps,
     joinStates: clone(state.joinStates ?? {}),
     firedJoins: [...(state.firedJoins ?? [])],
@@ -450,7 +461,7 @@ export class DurableRunner {
             ...(opts.preserveApprovals && prev.approvals ? { approvals: prev.approvals } : {}),
           };
         }
-        rec.checkpoint = checkpointFromState(state, rec.checkpoint);
+        rec.checkpoint = checkpointFromState(state, rec.checkpoint, this.opts.checkpointContext !== false);
         Object.assign(rec, {
           status: 'running',
           error: null,
@@ -616,6 +627,7 @@ export class DurableRunner {
             ...this.commitOpts(),
             ...(failure ? { failure } : {}),
             maxCheckpointBytes: this.opts.maxCheckpointBytes,
+            checkpointContext: this.opts.checkpointContext,
           });
           if (!out.changed) return null;
           change = out.change;

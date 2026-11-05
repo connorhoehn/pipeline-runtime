@@ -82,9 +82,10 @@ await runner.close();                 // dispose executors, record no outcome
 | `DurableRunRecord`, `DurableStepRecord`, `DurableCheckpoint`, `RunLogEntry` | The persisted run (DC `RunStatus` + `interrupted`), its slim checkpoint and its capped log |
 | `RunStore`, `InMemoryRunStore`, `JsonFileRunStore` | Record storage: `transact` idempotent by command id, `claim` compare-and-set on `epoch`. The file store is single-writer (pid lock file) and replaces its file atomically |
 | `runStoreContract(factory)` | Contract suite for your own store: returns `{name, run}` cases — `for (const c of runStoreContract(make)) it(c.name, c.run)` |
-| `foldPipelineEvent(record, type, payload, at, opts?)` | Pure fold of one executor event → `{record, changed, change?}`; checkpoints slimmed by `slimCheckpoint` |
+| `foldPipelineEvent(record, type, payload, at, opts?)` | Pure fold of one executor event → `{record, changed, change?}`; checkpoints slimmed by `slimCheckpoint` (`checkpointContext: false` omits their `context`; resume rebuilds it from step outputs) |
 | `resumeStateFromRecord(record)`, `rerunState(record, stepId)` | `PipelineResumeState` for resume, and for re-run via DC's `rewindResumeState` |
 | `appendRunLog`, `auditPageFromLog`, `withoutLog` | The capped log and ui-components' `AuditPage` (`{items, nextCursor?}`, newest first) |
+| `trimRunLogs(records, total, {keep?, isActive?})` | Pure cap on log lines across many runs (one-file stores): oldest lines of idle runs go first, then other active runs, then `keep` |
 | `recoverInterruptedRuns({store, launch, now?, window?, onUnrecoverable?})` | Claim and relaunch active runs at boot; windowed-out and unlaunchable runs become `interrupted`. Lost claims are skipped (`'skip'`, default) or marked `interrupted` (`'interrupt'`) |
 | `DurableRunner` | `start` / `resume` / `rerun` / `cancel` / `approve` / `update` / `recover` / `close` |
 
@@ -144,3 +145,7 @@ nobody. Reaching 1.0 was largely a matter of deleting it:
 Nothing above had a consumer at the time it was removed. If a scale-driven
 split is ever needed again, the transport is recoverable from the tag above
 rather than needing a rewrite.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

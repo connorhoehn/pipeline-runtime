@@ -1,5 +1,6 @@
 // The capped run log and the audit page served from it.
 
+import { ACTIVE_RUN_STATUSES } from './types';
 import type {
   AuditQuery,
   DurableAuditPage,
@@ -23,6 +24,52 @@ export function appendRunLog<R extends Pick<DurableRunRecord, 'log'>>(
   const log = [...(record.log ?? []), entry];
   record.log = cap > 0 ? log.slice(-cap) : [];
   return record;
+}
+
+/** Options for `trimRunLogs`. */
+export interface TrimRunLogsOptions<R> {
+  /** Id of the run being written: its log is trimmed last. */
+  keep?: string;
+  /** Which runs count as active. Default: `status` is in `ACTIVE_RUN_STATUSES`. */
+  isActive?: (record: R) => boolean;
+}
+
+type LoggedRun = { id: string; status?: string; log?: RunLogEntry[] };
+
+/**
+ * Cap the total log lines across many runs (a store that keeps every run's
+ * log in one file). Oldest lines go first, in this order: idle runs other
+ * than `keep`, then active ones other than `keep`, then `keep` itself; runs
+ * within a group in the order given. Pure: returns a new array in the same
+ * order, with trimmed runs shallow-copied and the rest unchanged.
+ */
+export function trimRunLogs<R extends LoggedRun>(
+  records: readonly R[],
+  total: number,
+  opts: TrimRunLogsOptions<R> = {},
+): R[] {
+  const cap = Math.max(0, total);
+  const out = [...records];
+  let size = out.reduce((n, r) => n + (r.log?.length ?? 0), 0);
+  if (size <= cap) return out;
+  const isActive =
+    opts.isActive ?? ((r: R) => (ACTIVE_RUN_STATUSES as readonly string[]).includes(r.status as string));
+  const idx = out.map((_, i) => i);
+  const other = idx.filter((i) => out[i].id !== opts.keep);
+  const order = [
+    ...other.filter((i) => !isActive(out[i])),
+    ...other.filter((i) => isActive(out[i])),
+    ...idx.filter((i) => out[i].id === opts.keep),
+  ];
+  for (const i of order) {
+    if (size <= cap) break;
+    const log = out[i].log;
+    if (!log?.length) continue;
+    const drop = Math.min(log.length, size - cap);
+    out[i] = { ...out[i], log: log.slice(drop) };
+    size -= drop;
+  }
+  return out;
 }
 
 /** A record without its log (the log is served by the audit page). */

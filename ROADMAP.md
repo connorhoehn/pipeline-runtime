@@ -257,3 +257,16 @@ Follow-ups: Studio adapter onto its work ledger; platform-api
 `RunRecordRepository` over DynamoDB running `runStoreContract`. The DC 0.50.0
 dispose-during-approval-emit hang was fixed upstream in DC 0.50.1 (1.3.1).
 
+
+### 1.5.0 — resumeFromStep fallback options, checkpointContext, trimRunLogs (2026-11-04)
+
+Additive. The root `PipelineBridge.resumeFromStep` options type now carries
+distributed-core 0.50's checkpoint-fallback fields (`allowStatuses`,
+`definition`, `resumeState`, `runStatus`, `speedMultiplier`,
+`preserveApprovals`). `/durable` gains `checkpointContext` (opt-in `false`)
+and `trimRunLogs`. Package declared MIT.
+
+**Handoff → platform-api:** bump the pipeline-runtime pin to `v1.5.0` and
+delete the local `ResumeFromStepOptions` in `src/pipeline/bridge-types.ts`
+(~:20-36); pass the options straight to `bridge.resumeFromStep`. Keep the
+default `checkpointContext` (true) — platform-api reads stored context.

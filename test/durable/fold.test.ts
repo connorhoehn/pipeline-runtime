@@ -209,6 +209,51 @@ describe('slimCheckpoint', () => {
     expect(cp).toMatchObject({ completedStepCount: 2, joinStates: { j: [] }, firedJoins: ['j'] });
   });
 
+  it('omits context with checkpointContext: false and measures the budget without it', () => {
+    const payload = {
+      runId: 'r',
+      sequenceNumber: 1,
+      at: 'K',
+      context: { blob: 'x'.repeat(2000), steps: { a: { v: 1 } } },
+      currentStepIds: ['a'],
+      steps: { a: { nodeId: 'a', status: 'completed' as const, output: { v: 1 } } },
+    };
+    // With context the payload cannot fit 500 (only step outputs can be truncated).
+    expect(slimCheckpoint(payload, 500)).toBeNull();
+    const cp = slimCheckpoint(payload, 500, { checkpointContext: false })!;
+    expect(cp).not.toHaveProperty('context');
+    expect(cp.steps.a.output).toEqual({ v: 1 });
+    expect(cp.droppedContextStepKeys).toBeUndefined();
+    expect(slimCheckpoint(payload, undefined, { checkpointContext: true })!.context).toEqual(payload.context);
+    // Without context, oversized outputs are still truncated largest first.
+    const big = slimCheckpoint(
+      { ...payload, steps: { a: { nodeId: 'a', status: 'completed', output: { big: 'y'.repeat(2000) } } } },
+      500,
+      { checkpointContext: false },
+    )!;
+    expect(big).not.toHaveProperty('context');
+    expect(big.droppedContextStepKeys).toEqual(['a']);
+    expect(big.steps.a.output).toEqual({ truncated: true, size: expect.any(Number) });
+  });
+
+  it('foldPipelineEvent forwards checkpointContext to the slimmed checkpoint', () => {
+    const payload = {
+      runId: 'run-0001',
+      sequenceNumber: 2,
+      at: 'K',
+      context: { blob: 'x'.repeat(500) },
+      currentStepIds: ['a'],
+      steps: {},
+    };
+    const slim = foldPipelineEvent(record(), 'pipeline:run:checkpoint', payload, T, {
+      maxCheckpointBytes: 300,
+      checkpointContext: false,
+    });
+    expect(slim.changed).toBe(true);
+    expect(slim.record.checkpoint).not.toHaveProperty('context');
+    expect(foldPipelineEvent(record(), 'pipeline:run:checkpoint', payload, T, { maxCheckpointBytes: 300 }).changed).toBe(false);
+  });
+
   it('handles a payload with no steps or context', () => {
     expect(slimCheckpoint({ runId: 'r', sequenceNumber: 0, at: 'K', currentStepIds: [] } as never)).toMatchObject({
       steps: {},

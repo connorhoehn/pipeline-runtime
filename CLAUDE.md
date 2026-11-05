@@ -75,7 +75,7 @@ Raft SM) that platform-api's bootstrap wraps.
 ```bash
 npm install
 npm run build       # tsc → dist/
-npm test            # jest, 9 suites, 103 tests (root 100% covered; /durable ~99% lines)
+npm test            # jest, 9 suites, 110 tests (root 100% covered; /durable ~99% lines)
 npm run typecheck   # tsc --noEmit
 npm run lint        # eslint on src/ + test/
 ```

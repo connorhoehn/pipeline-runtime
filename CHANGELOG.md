@@ -11,6 +11,36 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.5.0] — 2026-11-04
+
+### Added
+
+- **`PipelineBridge.resumeFromStep` options** (root, STABLE, additive): the
+  inline options type gains distributed-core 0.50's checkpoint-fallback
+  fields, all optional — `allowStatuses?: RunStatus[]`,
+  `definition?: PipelineDefinition`, `resumeState?: PipelineResumeState`,
+  `runStatus?: RunStatus`, `speedMultiplier?: number`,
+  `preserveApprovals?: boolean` (DC types, type-only imports). `definition`,
+  `resumeState`, `runStatus` and `speedMultiplier` apply only when no live
+  executor holds the run; `preserveApprovals` defaults `true` on the live
+  path and `false` on the fallback. No new export. platform-api can delete
+  its local `ResumeFromStepOptions`.
+- **`/durable`: `checkpointContext?: boolean`** (default `true`) on
+  `DurableRunnerOptions` and `FoldOptions`, and a third `slimCheckpoint`
+  argument `{checkpointContext?}` (type `SlimCheckpointOptions`). With
+  `false`, stored checkpoints omit `context` (including the rewound
+  checkpoint written by `rerun()`) and the checkpoint budget is measured
+  after omission; resume / re-run rebuild the context from completed step
+  outputs, as they already did for a checkpoint without one. Opt-in only.
+- **`/durable`: `trimRunLogs(records, total, {keep?, isActive?})`** — pure;
+  caps the total log lines across many runs, dropping oldest lines from idle
+  runs other than `keep` first, then other active runs, then `keep`. Returns
+  a new array (trimmed runs shallow-copied). Ported from Studio's
+  `trimLedgerLogs`. Type `TrimRunLogsOptions`. Not part of `runStoreContract`.
+- **License:** MIT (`LICENSE`, `"license": "MIT"`, shipped in `files`).
+
+---
+
 ## [1.4.0] — 2026-11-04
 
 ### Added

@@ -27,6 +27,11 @@ import type {
   JsonPatchOperation,
   PendingApprovalRow,
 } from '../src/index';
+import type {
+  PipelineDefinition,
+  PipelineResumeState,
+  RunStatus,
+} from 'distributed-core/applications/pipeline';
 
 describe('public surface — runtime exports', () => {
   it('exports the wiring factory plus the run-status vocabulary, and nothing else', () => {
@@ -99,6 +104,34 @@ describe('public surface — type exports', () => {
     } = {};
 
     expect(shapes).toEqual({});
+  });
+
+  it('resumeFromStep options carry the distributed-core 0.50 checkpoint fallback (1.5.0)', () => {
+    // Compile-time assertion: the inline options type must accept every
+    // fallback field with DC's own types, so platform-api can drop its local
+    // ResumeFromStepOptions. The pre-1.5.0 shape must still fit.
+    type ResumeOptions = NonNullable<Parameters<NonNullable<PipelineBridge['resumeFromStep']>>[2]>;
+    type Exact<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+    const fieldTypes: [
+      Exact<ResumeOptions['allowStatuses'], RunStatus[] | undefined>,
+      Exact<ResumeOptions['definition'], PipelineDefinition | undefined>,
+      Exact<ResumeOptions['resumeState'], PipelineResumeState | undefined>,
+      Exact<ResumeOptions['runStatus'], RunStatus | undefined>,
+      Exact<ResumeOptions['speedMultiplier'], number | undefined>,
+      Exact<ResumeOptions['preserveApprovals'], boolean | undefined>,
+    ] = [true, true, true, true, true, true];
+    const legacy: ResumeOptions = { breakpoints: ['a'], allowCompleted: true };
+    const fallback: ResumeOptions = {
+      allowStatuses: ['failed', 'cancelled', 'rejected'],
+      definition: {} as PipelineDefinition,
+      resumeState: {} as PipelineResumeState,
+      runStatus: 'completed',
+      speedMultiplier: 0,
+      preserveApprovals: false,
+    };
+    const none: ResumeOptions = {};
+    expect(fieldTypes.every(Boolean)).toBe(true);
+    expect([legacy, fallback, none]).toHaveLength(3);
   });
 
   it('a pino-shaped logger satisfies BridgeLogger', () => {

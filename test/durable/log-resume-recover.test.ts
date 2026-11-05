@@ -12,6 +12,7 @@ import {
   rerunState,
   resumeStateFromRecord,
   sampleRunRecord,
+  trimRunLogs,
   withoutLog,
   type RunLogEntry,
 } from '../../src/durable';
@@ -22,6 +23,48 @@ const entry = (seq: number, eventType: string, extra: Partial<RunLogEntry> = {})
   at: `2026-03-01T00:00:${String(seq).padStart(2, '0')}.000Z`,
   eventType,
   ...extra,
+});
+
+describe('trimRunLogs', () => {
+  const lines = (from: number, n: number) => Array.from({ length: n }, (_, i) => entry(from + i, 'e'));
+  const runs = () => [
+    { id: 'old-done', status: 'completed', log: lines(1, 3) },
+    { id: 'busy', status: 'running', log: lines(1, 3) },
+    { id: 'me', status: 'running', log: lines(1, 3) },
+    { id: 'old-failed', status: 'failed', log: lines(1, 3) },
+  ];
+  const sizes = (rs: { id: string; log?: RunLogEntry[] }[]) => rs.map((r) => r.log?.length ?? 0);
+
+  it('returns the same runs when under the total, without mutating', () => {
+    const input = runs();
+    const out = trimRunLogs(input, 12, { keep: 'me' });
+    expect(out).not.toBe(input);
+    out.forEach((r, i) => expect(r).toBe(input[i]));
+  });
+
+  it('drops the oldest lines of idle runs first, then other active runs, then keep', () => {
+    const input = runs();
+    const idle = trimRunLogs(input, 8, { keep: 'me' });
+    expect(sizes(idle)).toEqual([0, 3, 3, 2]);
+    expect(idle[3].log?.map((e) => e.seq)).toEqual([2, 3]);
+    expect(sizes(input)).toEqual([3, 3, 3, 3]);
+    expect(idle[1]).toBe(input[1]);
+    expect(sizes(trimRunLogs(input, 4, { keep: 'me' }))).toEqual([0, 1, 3, 0]);
+    const last = trimRunLogs(input, 2, { keep: 'me' });
+    expect(sizes(last)).toEqual([0, 0, 2, 0]);
+    expect(last[2].log?.map((e) => e.seq)).toEqual([2, 3]);
+    expect(sizes(trimRunLogs(input, -1, { keep: 'me' }))).toEqual([0, 0, 0, 0]);
+  });
+
+  it('without keep, every run is "other"; isActive overrides the status test', () => {
+    expect(sizes(trimRunLogs(runs(), 5))).toEqual([0, 2, 3, 0]);
+    const mixed: { id: string; status?: string; log?: RunLogEntry[] }[] = [{ id: 'x' }, { id: 'y', status: 'idle', log: lines(1, 2) }, ...runs()];
+    const out = trimRunLogs(mixed, 9, {
+      keep: 'me',
+      isActive: (r) => r.id === 'old-done',
+    });
+    expect(sizes(out)).toEqual([0, 0, 3, 0, 3, 3]);
+  });
 });
 
 describe('appendRunLog / withoutLog', () => {

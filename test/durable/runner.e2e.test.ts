@@ -184,6 +184,56 @@ describe('DurableRunner end to end', () => {
     expect((await runner.rerun(runId, 'right', { commandId: 'rerun-1' })).duplicate).toBe(true);
   });
 
+  it('checkpointContext: false stores no context; resume and rerun after a restart rebuild it', async () => {
+    const file = path.join(dir, 'slim.json');
+    const seen: Record<string, unknown[]> = {};
+    const { calls, handlers } = workHandler({
+      flaky: (n) => (n === 1 ? { status: 'failed', error: 'boom', retry: false } : undefined),
+    });
+    const base = handlers.get('test:work')!;
+    const spy = new Map([
+      [
+        'test:work',
+        {
+          ...base,
+          execute: (node: Parameters<typeof base.execute>[0], context: Parameters<typeof base.execute>[1], helpers: Parameters<typeof base.execute>[2]) => {
+            (seen[node.id] ??= []).push(JSON.parse(JSON.stringify((context as { steps?: unknown }).steps ?? {})));
+            return base.execute(node, context, helpers);
+          },
+        },
+      ],
+    ]);
+    let store = await JsonFileRunStore.open(file);
+    const first = makeRunner(store, { customStepHandlers: spy, checkpointContext: false });
+    const { runId } = await first.runner.start({ definition: linearPipeline(), commandId: 's' });
+    const failed = await waitFor(store, runId, settled);
+    expect(failed.status).toBe('failed');
+    expect(failed.checkpoint).not.toBeNull();
+    expect(failed.checkpoint).not.toHaveProperty('context');
+    await first.runner.close();
+    await store.close();
+
+    // A new process over the same file: resume continues past the failure.
+    store = await fileStore('slim.json');
+    const { runner } = makeRunner(store, { customStepHandlers: spy, checkpointContext: false });
+    await runner.resume(runId, { commandId: 'resume-1' });
+    const done = await waitFor(store, runId, settled);
+    expect(done.status).toBe('completed');
+    expect(calls).toEqual({ a: 1, flaky: 2, b: 1 });
+    expect(done.checkpoint).not.toHaveProperty('context');
+    // The resumed step saw the upstream output rebuilt from step records.
+    expect(seen.flaky[1]).toMatchObject({ a: { a: { call: 1 } } });
+
+    // Re-run a finished step: the rewound checkpoint also omits context.
+    for (let i = 0; runner.isLive(runId) && i < 200; i++) await new Promise((r) => setTimeout(r, 10));
+    const rerun = await runner.rerun(runId, 'b', { commandId: 'rerun-1' });
+    expect(rerun.record.checkpoint).not.toHaveProperty('context');
+    const again = await waitFor(store, runId, (r) => settled(r) && r.replays === 1);
+    expect(again.status).toBe('completed');
+    expect(calls).toEqual({ a: 1, flaky: 2, b: 2 });
+    expect(seen.b[1]).toMatchObject({ a: { a: { call: 1 } }, flaky: { flaky: { call: 2 } } });
+  });
+
   it('cancel disposes the executor and records the outcome in one change', async () => {
     const store = new InMemoryRunStore();
     const cancelled: string[] = [];

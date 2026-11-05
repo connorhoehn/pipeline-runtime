@@ -50,6 +50,16 @@ const isApproval = (record: DurableRunRecord, stepId: string): boolean => {
   return node?.type === 'approval' || node?.data?.type === 'approval';
 };
 
+/** Options for `slimCheckpoint`. */
+export interface SlimCheckpointOptions {
+  /**
+   * Keep the accumulated `context` on the checkpoint. Default `true`. With
+   * `false` the context is omitted and the budget is measured without it;
+   * resume rebuilds the context from completed step outputs.
+   */
+  checkpointContext?: boolean;
+}
+
 /**
  * Slim a `pipeline:run:checkpoint` payload for storage, platform-api style:
  *
@@ -61,10 +71,14 @@ const isApproval = (record: DurableRunRecord, stepId: string): boolean => {
  *      largest first, listed in `droppedContextStepKeys`.
  *   3. Still over budget: returns `null` — keep the previous checkpoint;
  *      stale-but-valid beats truncated wholesale.
+ *
+ * With `{checkpointContext: false}` the `context` is omitted before any of
+ * this, so only step outputs count against the budget.
  */
 export function slimCheckpoint(
   payload: PipelineEventMap['pipeline:run:checkpoint'],
   maxBytes: number = DEFAULT_MAX_CHECKPOINT_BYTES,
+  opts: SlimCheckpointOptions = {},
 ): DurableCheckpoint | null {
   const steps: Record<string, CheckpointStep> = {};
   for (const [id, raw] of Object.entries(payload.steps ?? {})) {
@@ -86,7 +100,7 @@ export function slimCheckpoint(
     at: payload.at,
     currentStepIds: [...payload.currentStepIds],
     completedStepCount: payload.completedStepCount ?? 0,
-    context: clone(payload.context ?? {}),
+    ...(opts.checkpointContext === false ? {} : { context: clone(payload.context ?? {}) }),
     steps,
     joinStates: clone(payload.joinStates ?? {}),
     firedJoins: [...(payload.firedJoins ?? [])],
@@ -229,6 +243,8 @@ export interface FoldOptions extends CommitChangeOptions {
   failure?: { code?: string; meta?: Record<string, unknown> };
   /** Checkpoint budget; see `slimCheckpoint`. */
   maxCheckpointBytes?: number;
+  /** Keep `context` on stored checkpoints. Default `true`; see `slimCheckpoint`. */
+  checkpointContext?: boolean;
 }
 
 export interface FoldResult {
@@ -343,6 +359,7 @@ export function foldPipelineEvent(
       const cp = slimCheckpoint(
         p as PipelineEventMap['pipeline:run:checkpoint'],
         opts.maxCheckpointBytes ?? DEFAULT_MAX_CHECKPOINT_BYTES,
+        { checkpointContext: opts.checkpointContext },
       );
       if (!cp) return unchanged;
       record.checkpoint = cp;
