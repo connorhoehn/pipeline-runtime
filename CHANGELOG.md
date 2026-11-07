@@ -9,6 +9,12 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.5.2] — 2026-11-07
+
+### Changed
+
+- Bump distributed-core (peer and dev pin) to 0.51.1. No source changes needed.
+
 ## [1.5.1] — 2026-11-07
 
 ### Security
