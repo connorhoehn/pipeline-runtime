@@ -42,6 +42,7 @@ function makeRunner(store: RunStore, extra: Partial<DurableRunnerOptions> = {}) 
     ownerNodeId: 'test-node',
     emit: (f) => frames.push(f),
     executorOptions: { speedMultiplier: 0.01 },
+    allowDefaultApprover: true,
     ...extra,
   });
   runners.push(runner);
@@ -281,6 +282,55 @@ describe('DurableRunner end to end', () => {
     const done = await waitFor(store, runId, settled);
     expect(done).toMatchObject({ id: runId, status: 'completed', epoch: 2, owner: 'test-node' });
     expect(counts.calls).toEqual({ a: 1, b: 1 });
+  });
+
+  it('approve() whose authoriser rejects persists nothing', async () => {
+    const store = new InMemoryRunStore();
+    const { handlers } = workHandler();
+    const { runner } = makeRunner(store, {
+      customStepHandlers: handlers,
+      executorOptions: { speedMultiplier: 0.01, authorizeApproval: (_r, _s, user) => user === 'alice' },
+    });
+    const { runId } = await runner.start({ definition: approvalPipeline(), commandId: 's' });
+    await waitFor(store, runId, (r) => r.status === 'awaiting_approval');
+    const before = await store.get(runId);
+    await expect(runner.approve(runId, 'gate', 'approve', { userId: 'mallory' })).rejects.toBeDefined();
+    const after = await store.get(runId);
+    expect(after?.steps.gate.approvals ?? []).toEqual([]);
+    expect(after?.revision).toBe(before?.revision);
+    await runner.approve(runId, 'gate', 'approve', { userId: 'alice' });
+    expect((await waitFor(store, runId, settled)).status).toBe('completed');
+  });
+
+  it('a run restarted with a saved unauthorised approval keeps the gate closed', async () => {
+    const { store, handlers, runId } = await seedAwaiting();
+    await store.transact(runId, 'forge', (cur) => ({
+      ...cur!,
+      steps: {
+        ...cur!.steps,
+        gate: {
+          ...cur!.steps.gate,
+          approvals: [{ userId: 'mallory', decision: 'approve', at: '2026-01-01T00:00:00.000Z' }],
+        },
+      },
+    }));
+    const { runner } = makeRunner(store, { customStepHandlers: handlers });
+    expect(await runner.recover()).toMatchObject({ resumed: [runId] });
+    await new Promise((r) => setTimeout(r, 300));
+    const rec = await store.get(runId);
+    expect(rec?.status).toBe('awaiting_approval');
+    expect(rec?.steps.gate.status).toBe('awaiting');
+  });
+
+  it('approve() without an approver is rejected unless the runner opts into the default', async () => {
+    const store = new InMemoryRunStore();
+    const { handlers } = workHandler();
+    const strict = new DurableRunner({ store, ownerNodeId: 'n', executorOptions: { speedMultiplier: 0.01 }, customStepHandlers: handlers });
+    runners.push(strict);
+    const { runId } = await strict.start({ definition: approvalPipeline(), commandId: 's' });
+    await waitFor(store, runId, (r) => r.status === 'awaiting_approval');
+    await expect(strict.approve(runId, 'gate', 'approve')).rejects.toMatchObject({ status: 400, code: 'approver' });
+    expect((await store.get(runId))?.steps.gate.approvals ?? []).toEqual([]);
   });
 
   it('recover() marks a run interrupted when it cannot be resumed', async () => {

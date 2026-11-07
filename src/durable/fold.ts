@@ -350,6 +350,8 @@ export function foldPipelineEvent(
             decision: p.decision,
             ...(p.comment !== undefined ? { comment: p.comment } : {}),
             at: p.at,
+            // The executor records only after its authoriser passed.
+            verified: true,
           },
         ];
       record.status = 'running';

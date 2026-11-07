@@ -20,6 +20,7 @@ function make(store: RunStore, extra: Partial<DurableRunnerOptions> = {}) {
     ownerNodeId: 'n',
     emit: (f) => frames.push(f),
     executorOptions: { speedMultiplier: 0.01 },
+    allowDefaultApprover: true,
     ...extra,
   });
   runners.push(runner);

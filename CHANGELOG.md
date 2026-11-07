@@ -9,6 +9,22 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.5.1] — 2026-11-07
+
+### Security
+
+- **`DurableRunner.approve()` authorises before it persists.** When
+  `executorOptions.authorizeApproval` is set it now runs first; a refused
+  decision (403, code `unauthorized`) writes nothing. Decisions saved by
+  `approve()` carry `verified: true`, and resume replays only verified
+  decisions, so an unauthorised approval left in a store no longer completes
+  the gate after a restart. Records saved by 1.5.0 or earlier lack the mark
+  and are no longer replayed from `steps[*].approvals` (a checkpoint's own
+  approvals are unaffected).
+- **No default approver.** `approve()` with no `userId`/`actor` is rejected
+  (400, code `approver`) instead of recording `'local'`. Set the new
+  `allowDefaultApprover: true` runner option for the old behaviour (tests).
+
 ---
 
 ## [1.5.0] — 2026-11-04

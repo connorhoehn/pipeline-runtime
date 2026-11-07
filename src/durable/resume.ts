@@ -53,7 +53,8 @@ const triggerNodeId = (definition: Pick<PipelineDefinition, 'nodes'>): string =>
  * `PipelineResumeState` for a record: its checkpoint plus the approval
  * decisions saved on its steps. A decision saved by `approve()` survives
  * even when the executor stopped before checkpointing it; the approval step
- * re-seeds from it. A record with no checkpoint resumes from its trigger.
+ * re-seeds from it. Only decisions marked `verified: true` (written after
+ * authorisation) are replayed; any other saved decision is dropped. A record with no checkpoint resumes from its trigger.
  */
 export function resumeStateFromRecord(record: DurableRunRecord): PipelineResumeState {
   const cp = record.checkpoint;
@@ -63,7 +64,7 @@ export function resumeStateFromRecord(record: DurableRunRecord): PipelineResumeS
       const prior = steps[id] ?? ({ nodeId: id, status: 'pending' } as StepExecution);
       const merged = [...(prior.approvals ?? [])];
       for (const a of s.approvals)
-        if (!merged.some((m) => m.userId === a.userId && m.decision === a.decision))
+        if (a.verified === true && !merged.some((m) => m.userId === a.userId && m.decision === a.decision))
           merged.push({
             userId: a.userId,
             decision: a.decision,

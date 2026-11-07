@@ -1,6 +1,6 @@
 {
   "name": "@connorhoehn/pipeline-runtime",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "description": "Shared pipeline contract \u2014 PipelineBridge interface, canonical pipeline types, in-process bridge wiring, and (subpath /durable) durable pipeline runs. Consumed by platform-api and Studio.",
   "license": "MIT",
   "main": "dist/index.js",

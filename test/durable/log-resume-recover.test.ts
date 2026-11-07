@@ -152,8 +152,9 @@ describe('resumeStateFromRecord / rerunState', () => {
           status: 'awaiting',
           replay: 0,
           approvals: [
-            { userId: 'u', decision: 'approve', at: 'A', comment: 'c', scope: 's' },
-            { userId: 'v', decision: 'approve', at: 'B' },
+            { userId: 'u', decision: 'approve', at: 'A', comment: 'c', scope: 's', verified: true },
+            { userId: 'v', decision: 'approve', at: 'B', verified: true },
+            { userId: 'x', decision: 'approve', at: 'C' },
           ],
         },
         b: { status: 'pending', replay: 0, approvals: [] },

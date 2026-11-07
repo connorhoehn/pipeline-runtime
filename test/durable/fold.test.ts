@@ -113,7 +113,7 @@ describe('foldPipelineEvent', () => {
     expect(req.steps.gate.status).toBe('awaiting');
     const rec = foldPipelineEvent(req, 'pipeline:approval:recorded', { stepId: 'gate', userId: 'u', decision: 'approve', comment: 'c', at: 'R' }, T);
     expect(rec.record.status).toBe('running');
-    expect(rec.record.steps.gate.approvals).toEqual([{ userId: 'u', decision: 'approve', comment: 'c', at: 'R' }]);
+    expect(rec.record.steps.gate.approvals).toEqual([{ userId: 'u', decision: 'approve', comment: 'c', at: 'R', verified: true }]);
     const again = foldPipelineEvent(rec.record, 'pipeline:approval:recorded', { stepId: 'gate', userId: 'u', decision: 'approve', at: 'S' }, T);
     expect(again.record.steps.gate.approvals).toHaveLength(1);
     expect(foldPipelineEvent(req, 'pipeline:approval:recorded', { stepId: 'gate', reason: 'duplicate' }, T).changed).toBe(false);

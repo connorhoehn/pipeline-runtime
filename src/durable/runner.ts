@@ -118,8 +118,14 @@ export interface DurableRunnerOptions {
   hooks?: DurableRunnerHooks;
   /** Passed to every executor. `checkpointEveryN` defaults to 1. */
   executorOptions?: DurableExecutorOptions;
-  /** Actor for commands that name none (also the default approver). Default `'local'`. */
+  /** Actor for commands that name none (the default approver only with `allowDefaultApprover`). Default `'local'`. */
   actor?: string;
+  /**
+   * Let approve() fall back to `actor` (then the runner's actor) when the host
+   * names no approver. Default `false`: approve() without an approver is
+   * rejected. Meant for tests.
+   */
+  allowDefaultApprover?: boolean;
   /** A `meta` key: at most one active run per value (Start again returns it). */
   exclusiveBy?: string;
   /** Which definition nodes get a step record. Default: every node but the trigger. */
@@ -169,7 +175,7 @@ export interface CommandOptions {
 
 export interface ApproveOptions extends CommandOptions {
   comment?: string;
-  /** The approver. Default: `actor`, then the runner's actor. */
+  /** The approver. Default: `actor`; required unless the runner sets `allowDefaultApprover`. */
   userId?: string;
   /** Host fields kept on the approval record (Studio: `{scope}`). */
   extra?: Record<string, unknown>;
@@ -538,7 +544,12 @@ export class DurableRunner {
     const deadline = Date.now() + (this.opts.approvalWaitMs ?? 3000);
     while (isActive(before) && !waiting() && Date.now() < deadline && !this.closed) await sleep(20);
     const live = this.live.get(runId);
-    const userId = opts.userId ?? opts.actor ?? this.actor;
+    const userId = opts.userId ?? opts.actor ?? (this.opts.allowDefaultApprover ? this.actor : undefined);
+    if (!userId) throw new DurableCommandError('Name the approver', 400, 'approver');
+    // Authorise before anything is written: a refused decision leaves no trace.
+    const authorize = this.opts.executorOptions?.authorizeApproval;
+    if (authorize && !(await authorize(runId, stepId, userId)))
+      throw new DurableCommandError('This person may not decide this step', 403, 'unauthorized');
     const res = await this.update(
       runId,
       opts.commandId ?? randomUUID(),
@@ -554,6 +565,8 @@ export class DurableRunner {
             decision,
             ...(opts.comment ? { comment: opts.comment } : {}),
             at,
+            // Only decisions saved here (after authorisation) are replayed on resume.
+            verified: true,
           },
         ];
         return { eventType: 'pipeline.approve', stepId, status: step.status };
