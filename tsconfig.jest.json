@@ -1,6 +1,7 @@
 // ts-jest compiles with `module: commonjs`, which drops TypeScript back to
 // node10 module resolution. node10 ignores a package's `exports` map, and
-// distributed-core's sub-paths (`./applications/pipeline`, `./messaging-queue`)
+// distributed-core's sub-paths (`./applications/pipeline`, `./messaging-queue`,
+// `./persistence/sqlite`)
 // exist ONLY in that map — there are no matching directories on disk. Without
 // the `paths` fallback below, ts-jest reports TS2307 for those imports even
 // though `npm run typecheck` (real node16 resolution) resolves them fine.
@@ -19,6 +20,9 @@
       ],
       "distributed-core/messaging-queue": [
         "./node_modules/distributed-core/dist/messaging-queue.d.ts"
+      ],
+      "distributed-core/persistence/sqlite": [
+        "./node_modules/distributed-core/dist/persistence/sqlite/index.d.ts"
       ]
     }
   },

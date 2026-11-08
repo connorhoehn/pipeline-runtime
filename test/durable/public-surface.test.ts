@@ -18,6 +18,8 @@ describe('durable subpath — runtime exports', () => {
       'JsonFileRunStore',
       'RESUMABLE_RUN_STATUSES',
       'RUN_LOG_LIMIT',
+      'SQLITE_RUN_SCHEMA',
+      'SqliteRunStore',
       'appendRunLog',
       'auditAction',
       'auditPageFromLog',

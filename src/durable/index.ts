@@ -44,6 +44,13 @@ export {
   type JsonFileRunStoreOptions,
 } from './store';
 export {
+  SqliteRunStore,
+  SQLITE_RUN_SCHEMA,
+  type SqliteRunStoreHandle,
+  type SqliteRunStoreStatement,
+  type SqliteRunStoreOptions,
+} from './sqlite-store';
+export {
   runStoreContract,
   sampleRunRecord,
   type RunStoreHarness,

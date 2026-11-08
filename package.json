@@ -1,6 +1,6 @@
 {
   "name": "@connorhoehn/pipeline-runtime",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "description": "Shared pipeline contract — PipelineBridge interface, canonical pipeline types, in-process bridge wiring, (subpath /durable) durable pipeline runs, and (subpath /compile) compile-time fan-out. Consumed by platform-api and Studio.",
   "license": "MIT",
   "main": "dist/index.js",

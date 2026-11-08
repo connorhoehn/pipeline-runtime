@@ -94,6 +94,26 @@ unique and use only letters, digits, `_` and `-`. Store the expanded definition
 on the run; when the list changes, compile a new definition rather than editing
 a live run.
 
+`SqliteRunStore` keeps runs in `run_` tables of a SQLite file opened with
+distributed-core's `openSqlite` (`distributed-core/persistence/sqlite`,
+>= 0.52.0, Node >= 22.13), the same file as a `SqliteGraphStore`. Called inside
+`handle.transaction(...)`, a run transition joins the host's transaction, so it
+and the host's graph writes commit or roll back together:
+
+```ts
+import { openSqlite } from 'distributed-core/persistence/sqlite';
+import { SqliteRunStore } from '@connorhoehn/pipeline-runtime/durable';
+
+const handle = openSqlite('./show/.storymaker/graph.sqlite');
+const store = new SqliteRunStore(handle);
+await handle.transaction(async () => {
+  /* host graph writes */
+  await store.transact(runId, commandId, (cur) => ({ ...cur!, status: 'running' }));
+});
+```
+
+The store does not own the handle: `store.close()` leaves it open.
+
 `InMemoryRunStore` is available for tests, and `runStoreContract` lets you check
 your own `RunStore` implementation. Commands are idempotent by `commandId`, and
 failures surface as `DurableCommandError` with an HTTP-style `status`.

@@ -9,6 +9,35 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.7.0] — 2026-11-08
+
+### Added
+
+- **`/durable`: `SqliteRunStore`** — a `RunStore` over an open SQLite handle,
+  next to `JsonFileRunStore`. `new SqliteRunStore(handle, { now? })` takes a
+  distributed-core `SqliteHandle` (`openSqlite` from
+  `distributed-core/persistence/sqlite`, 0.52.0+), typed structurally as
+  `SqliteRunStoreHandle`, so this package depends only on that shape. Rows live
+  in `run_records`, `run_commands` and `run_meta` (schema
+  `SQLITE_RUN_SCHEMA`), beside the graph store's `graph_` tables in the same
+  file. `transact` and `claim` write through `handle.transaction`: called
+  while the host has a transaction open on that handle, they join it (under a
+  savepoint), so a run transition and the host's graph writes commit or roll
+  back together; otherwise each write is its own transaction. Every command id
+  is kept (no `commandLimit`). A read-only handle reads and refuses writes.
+  `close()` stops the store and leaves the handle to its owner. Passes
+  `runStoreContract`, including the reopen case. Also exported:
+  `SQLITE_RUN_SCHEMA` and the types `SqliteRunStoreHandle`,
+  `SqliteRunStoreStatement`, `SqliteRunStoreOptions`.
+
+### Notes
+
+- The `distributed-core` peer and dev pin are unchanged. `SqliteRunStore`
+  needs a distributed-core 0.52.0+ handle at runtime only when a host uses it.
+  Its tests import `distributed-core/persistence/sqlite`; until 0.52.0 is the
+  dev pin, run them after
+  `npm install --no-save <path-to>/distributed-core-0.52.0.tgz`.
+
 ## [1.6.0] — 2026-11-07
 
 ### Added
