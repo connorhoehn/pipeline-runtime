@@ -36,6 +36,8 @@ npm run typecheck   # type-check without emitting
 npm run lint        # ESLint over src/ and test/
 ```
 
+CI: `.github/workflows/ci.yml` runs typecheck and tests on push; it has not run yet (no GitHub access from the machine that wrote it).
+
 ## Usage
 
 The root entry wires a bridge from a bootstrap function you supply:
