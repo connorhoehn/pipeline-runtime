@@ -29,6 +29,7 @@ describe('durable subpath — runtime exports', () => {
       'pipelineEventFrame',
       'recoverInterruptedRuns',
       'rerunState',
+      'resumeFailedState',
       'resumeStateFromRecord',
       'runLogEntry',
       'runStoreContract',

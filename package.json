@@ -1,7 +1,7 @@
 {
   "name": "@connorhoehn/pipeline-runtime",
-  "version": "1.5.3",
-  "description": "Shared pipeline contract — PipelineBridge interface, canonical pipeline types, in-process bridge wiring, and (subpath /durable) durable pipeline runs. Consumed by platform-api and Studio.",
+  "version": "1.6.0",
+  "description": "Shared pipeline contract — PipelineBridge interface, canonical pipeline types, in-process bridge wiring, (subpath /durable) durable pipeline runs, and (subpath /compile) compile-time fan-out. Consumed by platform-api and Studio.",
   "license": "MIT",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -14,12 +14,19 @@
       "types": "./dist/durable/index.d.ts",
       "default": "./dist/durable/index.js"
     },
+    "./compile": {
+      "types": "./dist/compile/index.d.ts",
+      "default": "./dist/compile/index.js"
+    },
     "./package.json": "./package.json"
   },
   "typesVersions": {
     "*": {
       "durable": [
         "dist/durable/index.d.ts"
+      ],
+      "compile": [
+        "dist/compile/index.d.ts"
       ]
     }
   },

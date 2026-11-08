@@ -110,3 +110,46 @@ export function rerunState(
     preserveApprovals: opts.preserveApprovals ?? false,
   });
 }
+
+/**
+ * Resume state for a failed run that retries its failed steps.
+ *
+ * A failed step can drop off the checkpoint's frontier: under a fork, its
+ * siblings keep running and checkpointing after it fails, and the last
+ * checkpoint before the run settles may list only them. Resuming from that
+ * checkpoint as-is never retries the failed step, and an `all` join below the
+ * fork waits for an arrival that never comes.
+ *
+ * So every failed step of the definition that is not a join, has no `error`
+ * edge (an error route handled it) and is not itself below another failed
+ * step is rewound with distributed-core's `rewindResumeState`: it and its
+ * downstream reset to pending, and joins below it keep (or have rebuilt) the
+ * arrivals of completed sibling branches. The frontier is the failed steps
+ * plus the checkpoint's own frontier entries that were not reset. Approvals
+ * are kept, and the replay counter is left as it was, since a resume is not
+ * a re-run. A record with no failed step gets {@link resumeStateFromRecord}.
+ */
+export function resumeFailedState(record: DurableRunRecord): PipelineResumeState {
+  const base = resumeStateFromRecord(record);
+  const def = record.definition;
+  const errorRouted = new Set(def.edges.filter((e) => e.sourceHandle === 'error').map((e) => e.source));
+  const failed = def.nodes
+    .filter((n) => n.data.type !== 'join' && !errorRouted.has(n.id) && base.steps?.[n.id]?.status === 'failed')
+    .map((n) => n.id);
+  if (!failed.length) return base;
+  const below = new Map(failed.map((id) => [id, downstreamNodeIds(def, id)]));
+  const roots = failed.filter((id) => !failed.some((other) => other !== id && below.get(other)!.has(id)));
+  let state = base;
+  const reset = new Set<string>();
+  for (const id of roots) {
+    state = rewindResumeState(def, state, id, { preserveApprovals: true });
+    for (const d of below.get(id)!) reset.add(d);
+  }
+  const baseOf = (stepId: string) => stepId.split(':')[0];
+  const kept = base.currentStepIds.filter((id) => !reset.has(baseOf(id)));
+  return {
+    ...state,
+    currentStepIds: [...roots, ...kept.filter((id) => !roots.includes(id))],
+    replayAttempts: base.replayAttempts,
+  };
+}

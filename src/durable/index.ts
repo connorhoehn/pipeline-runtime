@@ -31,7 +31,7 @@ export {
   withoutLog,
   type AuditPageContext,
 } from './log';
-export { resumeStateFromRecord, rerunState, downstreamNodeIds } from './resume';
+export { resumeStateFromRecord, rerunState, resumeFailedState, downstreamNodeIds } from './resume';
 export {
   InMemoryRunStore,
   JsonFileRunStore,

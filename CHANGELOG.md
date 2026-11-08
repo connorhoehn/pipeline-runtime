@@ -9,6 +9,43 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.6.0] — 2026-11-07
+
+### Added
+
+- **`/compile` subpath: `expandEach(definition, inputs)`** — pure compile-time
+  fan-out. A node with `data.each: '<input>'` becomes
+  `<node>-each-fork → <node>[<itemId>] … → <node>-each-join`
+  (join `mode: 'all'`, `mergeStrategy: 'deep-merge'`). Children keep the
+  node's type and data (minus `each`) and carry
+  `data.fanOut: {input, nodeId, itemId, index, count, item}`; the fork and
+  join carry `data.fanOut: {input, nodeIds, itemIds}`. Consecutive marked
+  nodes over the same input expand as one chain per item under one fork and
+  join. **Zero items** keep the fork and join, wired straight to each other
+  (`branch-0 → in-0`), so the run passes through. Ids are deterministic; an
+  item keeps its child ids when other items change. Refused with
+  `FanOutError` (`code`): missing input, a non-list or non-object item,
+  invalid (`FAN_OUT_ITEM_ID`: 1–64 of `[A-Za-z0-9_-]`, leading letter/digit)
+  or duplicate item ids, marking a trigger/fork/join/condition node, `error`
+  edges or more than one outgoing handle on a marked node, and generated ids
+  that already exist. Also exported: `validateFanOutItems`, `fanOutChildId`,
+  `parseFanOutChildId`, `fanOutForkId`, `fanOutJoinId`, and the types
+  `FanOutItem`, `FanOutInputs`, `FanOutChildInfo`, `FanOutGroupInfo`,
+  `FanOutErrorCode`.
+- **`/durable`: `resumeFailedState(record)`** — resume state that retries a
+  failed run's failed steps via `rewindResumeState` (approvals kept, replay
+  counter unchanged).
+
+### Fixed
+
+- **`DurableRunner.resume()` below a fork.** A failed branch step could fall
+  off the checkpoint frontier while its siblings kept running, so resume
+  never retried it and the run failed again (an `all` join waited on an
+  arrival that never came). Resume of a `failed` run now rewinds each failed
+  step: it and its downstream reset to pending (in the checkpoint and on
+  `record.steps`, replay number unchanged), and joins keep the arrivals of
+  completed siblings. Siblings do not re-run.
+
 ## [1.5.3] — 2026-11-07
 
 - Bump distributed-core to 0.51.2 (peer and dev pin). No code changes needed.

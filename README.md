@@ -13,7 +13,8 @@ host process.
 ## What's in the repo
 
 - `src/` - the library. The root entry holds the bridge interface, the pipeline
-  types and `wirePipelineBridge`; `src/durable/` holds the durable run layer.
+  types and `wirePipelineBridge`; `src/durable/` holds the durable run layer;
+  `src/compile/` holds pure helpers that build the definition a run stores.
 - `test/` - Jest tests, including checks that pin each entry point's exports.
 - `dist/` - compiled output, created by the build and not committed.
 
@@ -72,6 +73,26 @@ await runner.rerun(runId, 'render-step');
 await runner.cancel(runId);
 await runner.close();
 ```
+
+The `/compile` subpath expands per-item work when a run is created.
+distributed-core has no node that spawns steps at run time, so a node marked
+`data.each = '<input>'` is expanded into a fork, one child per item and a join:
+
+```ts
+import { expandEach } from '@connorhoehn/pipeline-runtime/compile';
+
+// build has data.each = 'shots'
+const runDefinition = expandEach(template, { shots: [{ id: 's1' }, { id: 's2' }] });
+// trigger → … → build-each-fork → build[s1] | build[s2] → build-each-join → …
+```
+
+Each child is an ordinary step (`build[s1]`) with its item on `data.fanOut`,
+so it can fail, resume and re-run on its own. Consecutive marked nodes over the
+same input become one chain per item under a single fork and join. An empty list
+wires the fork straight to the join, so the run passes through. Item ids must be
+unique and use only letters, digits, `_` and `-`. Store the expanded definition
+on the run; when the list changes, compile a new definition rather than editing
+a live run.
 
 `InMemoryRunStore` is available for tests, and `runStoreContract` lets you check
 your own `RunStore` implementation. Commands are idempotent by `commandId`, and
