@@ -9,6 +9,78 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.7.1] — 2026-11-11
+
+### Changed
+
+- The 1.6.0 and 1.7.0 work (compile-time fan-out with `expandEach`, `SqliteRunStore`) is on `main`. No code differs from 1.7.0; the package metadata now carries the repository's current owner, so this build has its own number.
+
+## [1.7.0] — 2026-11-08
+
+### Added
+
+- **`/durable`: `SqliteRunStore`** — a `RunStore` over an open SQLite handle,
+  next to `JsonFileRunStore`. `new SqliteRunStore(handle, { now? })` takes a
+  distributed-core `SqliteHandle` (`openSqlite` from
+  `distributed-core/persistence/sqlite`, 0.52.0+), typed structurally as
+  `SqliteRunStoreHandle`, so this package depends only on that shape. Rows live
+  in `run_records`, `run_commands` and `run_meta` (schema
+  `SQLITE_RUN_SCHEMA`), beside the graph store's `graph_` tables in the same
+  file. `transact` and `claim` write through `handle.transaction`: called
+  while the host has a transaction open on that handle, they join it (under a
+  savepoint), so a run transition and the host's graph writes commit or roll
+  back together; otherwise each write is its own transaction. Every command id
+  is kept (no `commandLimit`). A read-only handle reads and refuses writes.
+  `close()` stops the store and leaves the handle to its owner. Passes
+  `runStoreContract`, including the reopen case. Also exported:
+  `SQLITE_RUN_SCHEMA` and the types `SqliteRunStoreHandle`,
+  `SqliteRunStoreStatement`, `SqliteRunStoreOptions`.
+
+### Notes
+
+- The `distributed-core` peer and dev pin are unchanged. `SqliteRunStore`
+  needs a distributed-core 0.52.0+ handle at runtime only when a host uses it.
+  Its tests import `distributed-core/persistence/sqlite`; until 0.52.0 is the
+  dev pin, run them after
+  `npm install --no-save <path-to>/distributed-core-0.52.0.tgz`.
+
+## [1.6.0] — 2026-11-07
+
+### Added
+
+- **`/compile` subpath: `expandEach(definition, inputs)`** — pure compile-time
+  fan-out. A node with `data.each: '<input>'` becomes
+  `<node>-each-fork → <node>[<itemId>] … → <node>-each-join`
+  (join `mode: 'all'`, `mergeStrategy: 'deep-merge'`). Children keep the
+  node's type and data (minus `each`) and carry
+  `data.fanOut: {input, nodeId, itemId, index, count, item}`; the fork and
+  join carry `data.fanOut: {input, nodeIds, itemIds}`. Consecutive marked
+  nodes over the same input expand as one chain per item under one fork and
+  join. **Zero items** keep the fork and join, wired straight to each other
+  (`branch-0 → in-0`), so the run passes through. Ids are deterministic; an
+  item keeps its child ids when other items change. Refused with
+  `FanOutError` (`code`): missing input, a non-list or non-object item,
+  invalid (`FAN_OUT_ITEM_ID`: 1–64 of `[A-Za-z0-9_-]`, leading letter/digit)
+  or duplicate item ids, marking a trigger/fork/join/condition node, `error`
+  edges or more than one outgoing handle on a marked node, and generated ids
+  that already exist. Also exported: `validateFanOutItems`, `fanOutChildId`,
+  `parseFanOutChildId`, `fanOutForkId`, `fanOutJoinId`, and the types
+  `FanOutItem`, `FanOutInputs`, `FanOutChildInfo`, `FanOutGroupInfo`,
+  `FanOutErrorCode`.
+- **`/durable`: `resumeFailedState(record)`** — resume state that retries a
+  failed run's failed steps via `rewindResumeState` (approvals kept, replay
+  counter unchanged).
+
+### Fixed
+
+- **`DurableRunner.resume()` below a fork.** A failed branch step could fall
+  off the checkpoint frontier while its siblings kept running, so resume
+  never retried it and the run failed again (an `all` join waited on an
+  arrival that never came). Resume of a `failed` run now rewinds each failed
+  step: it and its downstream reset to pending (in the checkpoint and on
+  `record.steps`, replay number unchanged), and joins keep the arrivals of
+  completed siblings. Siblings do not re-run.
+
 ## [1.5.3] — 2026-11-07
 
 - Bump distributed-core to 0.51.2 (peer and dev pin). No code changes needed.

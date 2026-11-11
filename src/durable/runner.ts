@@ -33,7 +33,7 @@ import {
   type RecoverInterruptedRunsResult,
   type UnrecoverableRunPolicy,
 } from './recover';
-import { downstreamNodeIds, rerunState, resumeStateFromRecord } from './resume';
+import { downstreamNodeIds, rerunState, resumeFailedState, resumeStateFromRecord } from './resume';
 import type { RunStore } from './store';
 import {
   ACTIVE_RUN_STATUSES,
@@ -437,6 +437,20 @@ export class DurableRunner {
         if (!RESUMABLE_RUN_STATUSES.includes(rec.status) || this.live.has(rec.id))
           throw new DurableCommandError('Only a failed or interrupted pipeline run can resume', 409, 'state');
         if (offered && rec.revision === before.revision) adopt(rec, offered, this.trackStep);
+        // Retry failed steps even when they fell off the checkpoint's frontier.
+        if (rec.status === 'failed' && rec.checkpoint) {
+          const state = resumeFailedState(rec);
+          for (const [id, s] of Object.entries(state.steps ?? {})) {
+            const prev = rec.steps[id];
+            if (s.status !== 'pending' || !prev || prev.status === 'pending') continue;
+            rec.steps[id] = {
+              status: 'pending',
+              replay: prev.replay ?? 0,
+              ...(prev.approvals ? { approvals: prev.approvals } : {}),
+            };
+          }
+          rec.checkpoint = checkpointFromState(state, rec.checkpoint, this.opts.checkpointContext !== false);
+        }
         Object.assign(rec, { status: 'running', error: null, completedAt: null, epoch: rec.epoch + 1 });
         return { eventType: 'pipeline.resume' };
       },

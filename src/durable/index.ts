@@ -31,7 +31,7 @@ export {
   withoutLog,
   type AuditPageContext,
 } from './log';
-export { resumeStateFromRecord, rerunState, downstreamNodeIds } from './resume';
+export { resumeStateFromRecord, rerunState, resumeFailedState, downstreamNodeIds } from './resume';
 export {
   InMemoryRunStore,
   JsonFileRunStore,
@@ -43,6 +43,13 @@ export {
   type MemoryRunStoreOptions,
   type JsonFileRunStoreOptions,
 } from './store';
+export {
+  SqliteRunStore,
+  SQLITE_RUN_SCHEMA,
+  type SqliteRunStoreHandle,
+  type SqliteRunStoreStatement,
+  type SqliteRunStoreOptions,
+} from './sqlite-store';
 export {
   runStoreContract,
   sampleRunRecord,
