@@ -59,6 +59,10 @@ export {
 export {
   recoverInterruptedRuns,
   markInterrupted,
+  restoreGateWaits,
+  GATE_WAIT_REPAIRED,
+  type GateWaitRepair,
+  type RestoredGateWait,
   type RecoverInterruptedRunsOptions,
   type RecoverInterruptedRunsResult,
   type UnrecoverableRunPolicy,

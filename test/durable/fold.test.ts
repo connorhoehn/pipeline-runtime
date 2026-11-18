@@ -51,10 +51,37 @@ describe('foldPipelineEvent', () => {
     expect(out.record.log).toHaveLength(1);
   });
 
-  it('run started/resumed set running unless awaiting approval', () => {
+  it('run started/resumed set running; a run resumed while it waits for a person does not change', () => {
     expect(foldPipelineEvent(record(), 'pipeline:run:started', {}, T).record.status).toBe('running');
+    expect(foldPipelineEvent(record(), 'pipeline:run:resumed', {}, T).record.status).toBe('running');
     const waiting = record(undefined, { status: 'awaiting_approval' });
-    expect(foldPipelineEvent(waiting, 'pipeline:run:resumed', {}, T).record.status).toBe('awaiting_approval');
+    expect(foldPipelineEvent(waiting, 'pipeline:run:started', {}, T).record.status).toBe('awaiting_approval');
+    expect(foldPipelineEvent(waiting, 'pipeline:run:resumed', {}, T)).toEqual({ record: waiting, changed: false });
+  });
+
+  it('a resume re-entering the gate the record waits at is the same wait: no change, so no frame', () => {
+    const waiting = record(undefined, { status: 'awaiting_approval', revision: 7, runSeq: 7 });
+    waiting.steps.gate = { status: 'awaiting', replay: 0, startedAt: '2026-01-01T00:00:00.000Z' };
+    for (const type of ['pipeline:step:started', 'pipeline:approval:requested'])
+      expect(foldPipelineEvent(waiting, type, { stepId: 'gate', at: T }, T)).toEqual({ record: waiting, changed: false });
+    // A gate the record does not wait at (an interrupted run resumed by a person) starts again.
+    const resumed = { ...waiting, status: 'running' as const };
+    const out = foldPipelineEvent(resumed, 'pipeline:step:started', { stepId: 'gate', at: T }, T);
+    expect(out.changed).toBe(true);
+    expect(out.record.steps.gate).toMatchObject({ status: 'running', startedAt: T });
+  });
+
+  it('a gate completed after a re-entry lasts its whole wait; any other step keeps the executor duration', () => {
+    const waiting = record(undefined, { status: 'awaiting_approval' });
+    waiting.steps.gate = { status: 'awaiting', replay: 0, startedAt: '2026-01-31T00:00:00.000Z' };
+    const gate = foldPipelineEvent(waiting, 'pipeline:step:completed', { stepId: 'gate', at: T, durationMs: 1000, output: { decision: 'approve' } }, T);
+    expect(gate.record.steps.gate.durationMs).toBe(86_400_000);
+    // The executor's own start (no restart in between): its duration stands.
+    waiting.steps.gate.startedAt = '2026-01-31T23:59:59.000Z';
+    expect(foldPipelineEvent(waiting, 'pipeline:step:completed', { stepId: 'gate', at: T, durationMs: 1000, output: {} }, T).record.steps.gate.durationMs).toBe(1000);
+    const work = record(undefined, { status: 'running' });
+    work.steps.a = { status: 'running', replay: 0, startedAt: '2026-01-01T00:00:00.000Z' };
+    expect(foldPipelineEvent(work, 'pipeline:step:completed', { stepId: 'a', at: T, durationMs: 5, output: {} }, T).record.steps.a.durationMs).toBe(5);
   });
 
   it('step started clears the previous outcome but keeps replay and meta', () => {

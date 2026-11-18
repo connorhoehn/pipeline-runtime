@@ -28,11 +28,14 @@ import {
   type DescribeChange,
 } from './fold';
 import {
+  GATE_WAIT_REPAIRED,
   markInterrupted,
   recoverInterruptedRuns,
+  restoreGateWaits,
   type RecoverInterruptedRunsResult,
   type UnrecoverableRunPolicy,
 } from './recover';
+import { appendRunLog, RUN_LOG_LIMIT } from './log';
 import { downstreamNodeIds, rerunState, resumeFailedState, resumeStateFromRecord } from './resume';
 import type { RunStore } from './store';
 import {
@@ -673,6 +676,43 @@ export class DurableRunner {
 
   // ------------------------------------------------------------- lifecycle
 
+  /**
+   * Put back what boot recovery before 1.8.0 re-stamped on a waiting run
+   * (`restoreGateWaits`): each gate's waiting-since and the run's
+   * `updatedAt`. The repair is one log line (`pipeline:run:repaired`, naming
+   * each gate, the restored time and its evidence) and one revision; it sends
+   * no frame. Mutates and returns `rec`.
+   */
+  private restoreGateWaits(rec: DurableRunRecord, at: string): DurableRunRecord {
+    const repair = restoreGateWaits(rec);
+    if (!repair) return rec;
+    for (const g of repair.gates) rec.steps[g.stepId].startedAt = g.since;
+    rec.revision++;
+    rec.runSeq++;
+    const gates = repair.gates.map((g) => `${g.stepId} since ${g.since}${g.evidence === 'trimmed-log' ? ' (oldest line left)' : ''}`);
+    appendRunLog(
+      rec,
+      {
+        seq: rec.runSeq,
+        at,
+        eventType: GATE_WAIT_REPAIRED,
+        status: rec.status,
+        message: (gates.length
+          ? `Waiting since restored from this run's log: ${gates.join('; ')}. Earlier restarts had re-stamped it`
+          : `Last change restored from this run's log: ${repair.updatedAt}. Earlier restarts had re-stamped it`
+        ).slice(0, 500),
+        detail: {
+          gates: repair.gates.map((g) => ({ stepId: g.stepId, was: g.was ?? null, since: g.since, evidence: g.evidence })),
+          ...(repair.updatedAt ? { updatedAt: { was: rec.updatedAt, since: repair.updatedAt } } : {}),
+        },
+      },
+      this.opts.logCap ?? RUN_LOG_LIMIT,
+    );
+    // The run last changed when its gate began waiting (or later, by a real change), not at a restart.
+    rec.updatedAt = repair.updatedAt ?? rec.updatedAt;
+    return rec;
+  }
+
   /** Resume every active run in the store (boot). */
   recover(opts: { onUnrecoverable?: UnrecoverableRunPolicy } = {}): Promise<RecoverInterruptedRunsResult> {
     this.assertOpen();
@@ -684,14 +724,24 @@ export class DurableRunner {
       onUnrecoverable: opts.onUnrecoverable ?? this.opts.onUnrecoverable,
       skip: (r) => this.live.has(r.id),
       claim: async (r) => {
-        const res = await this.update(r.id, `pipeline:${r.id}:epoch:${r.epoch + 1}`, (rec) => {
-          if (rec.epoch !== r.epoch || !isActive(rec)) return;
+        let change: CommittedChange | undefined;
+        const res = await this.store.transact(r.id, `pipeline:${r.id}:epoch:${r.epoch + 1}`, (rec, { at }) => {
+          if (!rec || rec.epoch !== r.epoch || !isActive(rec)) return null;
           rec.epoch++;
           rec.owner = owner;
+          // A run waiting for a person is re-attached, not changed: its
+          // revision, updatedAt, log and the gate's waiting-since stay as they
+          // were and no frame is sent (the resumed executor's re-entry of the
+          // gate folds to no change too). A record re-stamped by an earlier
+          // version is restored from its own log, once.
+          if (rec.status === 'awaiting_approval') return this.restoreGateWaits(rec, at);
           if (rec.status === 'pending') rec.status = 'running';
-          return { eventType: 'pipeline:run:recovered' };
+          change = commitRunChange(rec, { eventType: 'pipeline:run:recovered' }, at, this.commitOpts());
+          return rec;
         });
-        return res.change ? res.record : null;
+        if (!res.changed || res.duplicate || !res.record) return null;
+        if (change) this.emit(res.record, change);
+        return res.record;
       },
       launch: (r) => {
         if (this.closed) throw new Error('The pipeline runner is stopping');

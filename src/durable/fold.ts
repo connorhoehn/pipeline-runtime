@@ -254,11 +254,33 @@ export interface FoldResult {
   change?: CommittedChange;
 }
 
+/** True when the record waits for a person at approval step `stepId`. */
+function waitingAt(record: DurableRunRecord, stepId: string): boolean {
+  return record.status === 'awaiting_approval' && record.steps[stepId]?.status === 'awaiting' && isApproval(record, stepId);
+}
+
+/**
+ * A completed step's duration. An approval gate re-entered after a restart
+ * kept its first waiting-since, which is earlier than the executor's own
+ * start of the step; its duration is then the whole wait, not the time since
+ * the restart. Every other step takes the executor's `durationMs`.
+ */
+function gateDuration(record: DurableRunRecord, stepId: string, p: { at?: unknown; durationMs?: unknown }): number | undefined {
+  const own = p.durationMs as number | undefined;
+  if (!isApproval(record, stepId) || typeof own !== 'number') return own;
+  const since = Date.parse(record.steps[stepId]?.startedAt ?? '');
+  const ended = Date.parse(String(p.at));
+  return Number.isFinite(since) && Number.isFinite(ended) && since < ended - own ? ended - since : own;
+}
+
 /**
  * Fold one executor event into a run record. Pure: returns a new record and
  * leaves the input untouched. Unfolded event types, events for steps the
- * record does not track (the trigger, compiled fork/join bookkeeping) and
- * duplicate approval replays return `{changed: false}` with the input.
+ * record does not track (the trigger, compiled fork/join bookkeeping),
+ * duplicate approval replays, and a resume re-entering the gate the record
+ * already waits at (`pipeline:run:resumed`, that gate's
+ * `pipeline:step:started` and `pipeline:approval:requested`) return
+ * `{changed: false}` with the input, so no frame is sent for them.
  *
  * `at` is the commit time (the record's `updatedAt`); step and run times come
  * from the event payload's own `at`.
@@ -291,9 +313,16 @@ export function foldPipelineEvent(
   switch (eventType) {
     case 'pipeline:run:started':
     case 'pipeline:run:resumed':
+      // A run resumed while it waits for a person (boot recovery re-attaching
+      // it) has not changed: its revision, updatedAt and log stay as they were.
+      if (eventType === 'pipeline:run:resumed' && input.status === 'awaiting_approval') return unchanged;
       if (record.status !== 'awaiting_approval') record.status = 'running';
       return done();
     case 'pipeline:step:started':
+      // The executor re-entering the gate the record already waits at (a
+      // resume after a restart) is the same wait: the gate keeps its
+      // waiting-since (`startedAt`) and the record does not change.
+      if (waitingAt(input, stepId!)) return unchanged;
       // A re-executed step keeps its replay and host meta.
       delete step!.completedAt;
       delete step!.durationMs;
@@ -303,7 +332,7 @@ export function foldPipelineEvent(
       Object.assign(step!, { status: 'running', startedAt: p.at });
       return done();
     case 'pipeline:step:completed': {
-      Object.assign(step!, { status: 'completed', completedAt: p.at, durationMs: p.durationMs });
+      Object.assign(step!, { status: 'completed', completedAt: p.at, durationMs: gateDuration(record, stepId!, p) });
       const out = isObject(p.output) ? p.output : {};
       if (isApproval(record, stepId!)) {
         step!.outputs = {
@@ -336,6 +365,8 @@ export function foldPipelineEvent(
       return done();
     }
     case 'pipeline:approval:requested':
+      // Asked again for a gate the record already waits at: the same wait.
+      if (waitingAt(input, stepId!)) return unchanged;
       step!.status = 'awaiting';
       record.status = 'awaiting_approval';
       return done();

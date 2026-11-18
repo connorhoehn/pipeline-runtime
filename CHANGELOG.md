@@ -9,6 +9,36 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.8.0] — 2026-11-18
+
+### Fixed
+
+- **`/durable`: a run waiting for a person survives a restart unchanged.**
+  `DurableRunner.recover()` used to commit the claim (`pipeline:run:recovered`)
+  and fold the resumed executor's `pipeline:run:resumed` and the gate's
+  `pipeline:step:started` and `pipeline:approval:requested`, so every restart
+  re-stamped the gate's `startedAt` (its waiting-since) and the run's
+  `updatedAt`, bumped its revision four times, logged four lines and sent four
+  frames. Now the claim of an `awaiting_approval` run moves only its `epoch`
+  and `owner`, and `foldPipelineEvent` treats a resume re-entering the gate
+  the record already waits at as no change (no line, no frame). A gate
+  completed after such a re-entry lasts its whole wait (`durationMs` from its
+  kept `startedAt`). A run resumed by a person from `interrupted` still starts
+  its gate again. A `recoveryWindowMs` now counts a waiting run's idle time
+  from its last real change, not from the last restart.
+
+### Added
+
+- **`/durable`: `restoreGateWaits(record)`** reads a record re-stamped by an
+  earlier version back from its own log: each waiting gate's `startedAt` from
+  the line that opened its current wait (re-entries after a restart are the
+  same wait; `evidence: 'trimmed-log'` when the log lost those lines and the
+  oldest one left is used), and the run's `updatedAt` from its last change
+  that was not a re-attachment. `recover()` applies it once while claiming a
+  waiting run, as one revision and one `pipeline:run:repaired` log line
+  (`GATE_WAIT_REPAIRED`) naming each gate, the time restored and its
+  evidence, with no frame.
+
 ## [1.7.1] — 2026-11-11
 
 ### Changed

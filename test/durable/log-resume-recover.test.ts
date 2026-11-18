@@ -10,6 +10,7 @@ import {
   markInterrupted,
   recoverInterruptedRuns,
   rerunState,
+  restoreGateWaits,
   resumeStateFromRecord,
   sampleRunRecord,
   trimRunLogs,
@@ -323,3 +324,87 @@ describe('recoverInterruptedRuns', () => {
     expect(isActiveRunStatus('interrupted')).toBe(false);
   });
 });
+
+describe('restoreGateWaits', () => {
+  const at = (s: number) => `2026-03-01T00:${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}.000Z`;
+  const line = (seq: number, s: number, eventType: string, stepId?: string): RunLogEntry => ({ seq, at: at(s), eventType, ...(stepId ? { stepId } : {}) });
+  /** A run that reached its gate at second 4, then `restarts` boots of 1.7.x re-stamped it. */
+  function stamped(restarts: number, first = 1) {
+    const log = [
+      line(1, 0, 'pipeline.start'),
+      line(2, 1, 'pipeline:run:started'),
+      line(3, 2, 'pipeline:step:started', 'a'),
+      line(4, 3, 'pipeline:step:completed', 'a'),
+      line(5, 4, 'pipeline:step:started', 'gate'),
+      line(6, 5, 'pipeline:approval:requested', 'gate'),
+    ];
+    for (let r = 0; r < restarts; r++) {
+      const s = 600 * (r + 1);
+      log.push(
+        line(log.length + 1, s, 'pipeline:run:recovered'),
+        line(log.length + 2, s + 1, 'pipeline:run:resumed'),
+        line(log.length + 3, s + 2, 'pipeline:step:started', 'gate'),
+        line(log.length + 4, s + 3, 'pipeline:approval:requested', 'gate'),
+      );
+    }
+    const last = log.at(-1)!;
+    const rec = sampleRunRecord('r', {
+      definition: approvalPipeline(),
+      status: 'awaiting_approval',
+      revision: last.seq,
+      runSeq: last.seq,
+      updatedAt: last.at,
+      log: log.slice(first - 1),
+      checkpoint: { sequenceNumber: 2, at: at(3), currentStepIds: ['a'], completedStepCount: 2, steps: {} } as never,
+      steps: {
+        a: { status: 'completed', replay: 0 },
+        gate: { status: 'awaiting', replay: 0, startedAt: restarts ? at(600 * restarts + 2) : at(4) },
+        b: { status: 'pending', replay: 0 },
+      },
+    });
+    return rec;
+  }
+
+  it('reads a re-stamped gate back to the line that opened its wait, and the run to its last real change', () => {
+    expect(restoreGateWaits(stamped(3))).toEqual({
+      gates: [{ stepId: 'gate', was: at(1802), since: at(4), evidence: 'log' }],
+      updatedAt: at(5),
+    });
+  });
+
+  it('says so when the log lost the lines that opened the wait: the oldest evidence left', () => {
+    // Lines 1–8 trimmed: the oldest left is the first restart's re-entry of the gate.
+    expect(restoreGateWaits(stamped(3, 9))?.gates).toEqual([{ stepId: 'gate', was: at(1802), since: at(602), evidence: 'trimmed-log' }]);
+  });
+
+  it('finds nothing on a record never re-stamped, an already repaired one, or a run not waiting', () => {
+    expect(restoreGateWaits(stamped(0))).toBeNull();
+    const repaired = stamped(2);
+    repaired.steps.gate.startedAt = at(4);
+    repaired.updatedAt = at(5);
+    repaired.log = [...repaired.log!, line(15, 2000, 'pipeline:run:repaired')];
+    expect(restoreGateWaits(repaired)).toBeNull();
+    expect(restoreGateWaits({ ...stamped(2), status: 'running' })).toBeNull();
+  });
+
+  it('a wait that a rerun or resume ended starts again at the next gate start', () => {
+    const rec = stamped(1);
+    rec.log = [
+      ...rec.log!,
+      line(11, 900, 'pipeline:run:cancelled'),
+      line(12, 901, 'pipeline.rerun', 'a'),
+      line(13, 902, 'pipeline:step:started', 'a'),
+      line(14, 903, 'pipeline:step:completed', 'a'),
+      line(15, 904, 'pipeline:step:started', 'gate'),
+      line(16, 905, 'pipeline:approval:requested', 'gate'),
+      line(17, 1500, 'pipeline:run:recovered'),
+      line(18, 1501, 'pipeline:run:resumed'),
+      line(19, 1502, 'pipeline:step:started', 'gate'),
+      line(20, 1503, 'pipeline:approval:requested', 'gate'),
+    ];
+    rec.steps.gate.startedAt = at(1502);
+    rec.updatedAt = at(1503);
+    expect(restoreGateWaits(rec)).toEqual({ gates: [{ stepId: 'gate', was: at(1502), since: at(904), evidence: 'log' }], updatedAt: at(905) });
+  });
+});
+

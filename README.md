@@ -67,7 +67,7 @@ const runner = new DurableRunner({
   customStepHandlers, // Map of step kind to handler
 });
 
-await runner.recover(); // pick up runs a previous process left active
+await runner.recover(); // pick up runs a previous process left active (a run waiting for a person is re-attached unchanged)
 
 const { runId } = await runner.start({ definition, commandId: 'start-1' });
 await runner.approve(runId, 'review-step', 'approve');

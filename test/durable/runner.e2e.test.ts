@@ -276,7 +276,8 @@ describe('DurableRunner end to end', () => {
     const { runner, frames } = makeRunner(store, { customStepHandlers: counts.handlers });
     const recovered = await runner.recover();
     expect(recovered).toMatchObject({ scanned: 1, resumed: [runId], interrupted: [], claimLost: [] });
-    expect(frames[0]).toMatchObject({ eventType: 'pipeline:run:recovered' });
+    // A run waiting for a person is re-attached without a change or a frame.
+    expect(frames).toEqual([]);
     // Straight after recover() the resumed executor may not have reached the gate.
     await runner.approve(runId, 'gate', 'approve');
     const done = await waitFor(store, runId, settled);
@@ -407,5 +408,85 @@ describe('DurableRunner end to end', () => {
     expect(await runner.recover()).toMatchObject({ interrupted: [runId], resumed: [] });
     expect((await store.get(runId))?.status).toBe('interrupted');
     expect(frames.at(-1)).toMatchObject({ eventType: 'pipeline:run:interrupted' });
+  });
+
+  describe('a run waiting for a person across a restart', () => {
+    const settle = (ms = 300) => new Promise((r) => setTimeout(r, ms));
+
+    it('keeps its gate\'s waiting-since, updatedAt, revision and log, and sends no frame', async () => {
+      const { store, handlers, runId } = await seedAwaiting();
+      const before = (await store.get(runId))!;
+      expect(before.steps.gate).toMatchObject({ status: 'awaiting' });
+      for (let restart = 0; restart < 2; restart++) {
+        const { runner, frames } = makeRunner(store, { customStepHandlers: handlers });
+        expect(await runner.recover()).toMatchObject({ resumed: [runId], interrupted: [], claimLost: [] });
+        // The resumed executor re-enters the gate; nothing it says about it is a change.
+        await settle();
+        expect(runner.isLive(runId)).toBe(true);
+        const after = (await store.get(runId))!;
+        expect(after.steps.gate.startedAt).toBe(before.steps.gate.startedAt);
+        expect(after.updatedAt).toBe(before.updatedAt);
+        expect(after.revision).toBe(before.revision);
+        expect(after.runSeq).toBe(before.runSeq);
+        expect(after.log).toEqual(before.log);
+        expect(after).toMatchObject({ status: 'awaiting_approval', epoch: before.epoch + restart + 1, owner: 'test-node' });
+        expect(frames).toEqual([]);
+        await runner.close();
+      }
+      // Approved after the restarts: the gate's duration is the whole wait.
+      const { runner } = makeRunner(store, { customStepHandlers: handlers });
+      await runner.recover();
+      await settle(50);
+      await runner.approve(runId, 'gate', 'approve');
+      const done = await waitFor(store, runId, settled);
+      expect(done.status).toBe('completed');
+      expect(done.steps.gate.startedAt).toBe(before.steps.gate.startedAt);
+      expect(done.steps.gate.durationMs).toBe(
+        Date.parse(done.steps.gate.completedAt!) - Date.parse(before.steps.gate.startedAt!),
+      );
+    });
+
+    it('a record an earlier version re-stamped is restored from its log once, in one revision and no frame', async () => {
+      const { store, handlers, runId } = await seedAwaiting();
+      const original = (await store.get(runId))!;
+      // What 1.7.x recovery wrote at each restart: four committed lines and a new gate start.
+      const stamp = '2099-01-01T00:00:00.000Z';
+      await store.transact(runId, 'old-restart', (cur) => {
+        const rec = cur!;
+        for (const [eventType, stepId] of [
+          ['pipeline:run:recovered'],
+          ['pipeline:run:resumed'],
+          ['pipeline:step:started', 'gate'],
+          ['pipeline:approval:requested', 'gate'],
+        ] as const) {
+          rec.revision++;
+          rec.runSeq++;
+          rec.log = [...(rec.log ?? []), { seq: rec.runSeq, at: stamp, eventType, ...(stepId ? { stepId } : {}) }];
+        }
+        rec.steps.gate.startedAt = stamp;
+        rec.updatedAt = stamp;
+        return rec;
+      });
+      const stamped = (await store.get(runId))!;
+      const { runner, frames } = makeRunner(store, { customStepHandlers: handlers });
+      await runner.recover();
+      await settle();
+      const repaired = (await store.get(runId))!;
+      expect(repaired.steps.gate.startedAt).toBe(original.log!.find((l) => l.stepId === 'gate' && l.eventType === 'pipeline:step:started')!.at);
+      expect(repaired.updatedAt).toBe(original.updatedAt);
+      expect(repaired.revision).toBe(stamped.revision + 1);
+      expect(repaired.log!.at(-1)).toMatchObject({
+        eventType: 'pipeline:run:repaired',
+        detail: { gates: [{ stepId: 'gate', was: stamp, since: repaired.steps.gate.startedAt, evidence: 'log' }] },
+      });
+      expect(frames).toEqual([]);
+      await runner.close();
+      // The next restart finds nothing to restore.
+      const next = makeRunner(store, { customStepHandlers: handlers });
+      await next.runner.recover();
+      await settle();
+      expect(await store.get(runId)).toMatchObject({ revision: repaired.revision, updatedAt: repaired.updatedAt });
+      expect(next.frames).toEqual([]);
+    });
   });
 });
