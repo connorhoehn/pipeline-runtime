@@ -16,6 +16,7 @@ import {
 import {
   approvalPipeline,
   forkJoinPipeline,
+  gateBesidePipeline,
   linearPipeline,
   settled,
   waitFor,
@@ -55,6 +56,24 @@ async function fileStore(name = 'runs.json') {
 }
 
 describe('DurableRunner end to end', () => {
+  it('a step finishing beside a waiting gate leaves the run approvable', async () => {
+    const store = new InMemoryRunStore();
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    const { handlers } = workHandler({ side: () => held });
+    const { runner } = makeRunner(store, { customStepHandlers: handlers });
+    const { runId } = await runner.start({ definition: gateBesidePipeline(), commandId: 'start-beside' });
+    await waitFor(store, runId, (r) => r.status === 'awaiting_approval' && r.steps.side.status === 'running');
+    release();
+    const after = await waitFor(store, runId, (r) => r.steps.side.status === 'completed');
+    expect(after.status).toBe('awaiting_approval');
+    expect(after.steps.gate.status).toBe('awaiting');
+    expect((await runner.approve(runId, 'gate', 'approve')).duplicate).toBe(false);
+    const done = await waitFor(store, runId, settled);
+    expect(done.status).toBe('completed');
+    expect(done.steps.after.status).toBe('completed');
+  });
+
   it('start → approval → approve completes, with ordered frames and an audit trail', async () => {
     const store = new InMemoryRunStore();
     const { calls, handlers } = workHandler();

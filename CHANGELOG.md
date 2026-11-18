@@ -9,6 +9,20 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.8.1] — 2026-11-18
+
+### Fixed
+
+- A run waiting for a person stays approvable while other steps finish. The
+  fold put a run back to `running` whenever a step completed, and on every
+  recorded decision, even while an approval step beside it still waited; a run
+  that is not `awaiting_approval` cannot be approved, so the gate was stranded.
+  Now a live run is `awaiting_approval` while any step is `awaiting`, and
+  `running` only when none is. A recorded decision ends its gate's wait only
+  when it settles the gate (a rejection, the timeout's decision, or the gate's
+  `requiredCount` of approvals), so a gate short of its quorum keeps the run
+  waiting too.
+
 ## [1.8.0] — 2026-11-18
 
 ### Fixed

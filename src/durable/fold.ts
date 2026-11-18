@@ -254,6 +254,25 @@ export interface FoldResult {
   change?: CommittedChange;
 }
 
+/**
+ * A live run's status from its steps: `awaiting_approval` while any step
+ * waits for a person (each such step stays approvable), else `running`.
+ * `decided` names a gate whose decision was just recorded: it no longer
+ * waits, though its step completes only with the executor's next event.
+ */
+function runWaitStatus(record: DurableRunRecord, decided?: string): DurableRunRecord['status'] {
+  const waiting = Object.entries(record.steps).some(([id, s]) => s.status === 'awaiting' && id !== decided);
+  return waiting ? 'awaiting_approval' : 'running';
+}
+
+/** Whether a recorded decision settles approval step `stepId`: a rejection, a timeout, or its quorum of approvals. */
+function gateDecided(record: DurableRunRecord, stepId: string, p: { userId?: unknown; decision?: unknown }): boolean {
+  if (p.decision === 'reject' || p.userId === 'system:timeout') return true;
+  const required = Number((definitionNode(record.definition, stepId)?.data as { requiredCount?: unknown } | undefined)?.requiredCount);
+  const approvals = new Set((record.steps[stepId]?.approvals ?? []).filter((a) => a.decision === 'approve').map((a) => a.userId));
+  return approvals.size >= (required >= 1 ? required : 1);
+}
+
 /** True when the record waits for a person at approval step `stepId`. */
 function waitingAt(record: DurableRunRecord, stepId: string): boolean {
   return record.status === 'awaiting_approval' && record.steps[stepId]?.status === 'awaiting' && isApproval(record, stepId);
@@ -349,7 +368,8 @@ export function foldPipelineEvent(
           });
         }
       } else step!.outputs = clone(out[stepId!] ?? p.output ?? {});
-      if (record.status === 'awaiting_approval') record.status = 'running';
+      // Another step still waiting for a person keeps the run waiting (and approvable).
+      if (record.status === 'awaiting_approval') record.status = runWaitStatus(record);
       return done();
     }
     case 'pipeline:step:failed': {
@@ -385,7 +405,10 @@ export function foldPipelineEvent(
             verified: true,
           },
         ];
-      record.status = 'running';
+      // The gate leaves the wait once decided: a rejection, a timeout's
+      // decision or its quorum of approvals. Until then, and while any other
+      // step waits for a person, the run stays `awaiting_approval`.
+      record.status = runWaitStatus(record, gateDecided(record, stepId!, p) ? stepId : undefined);
       return done();
     }
     case 'pipeline:run:checkpoint': {

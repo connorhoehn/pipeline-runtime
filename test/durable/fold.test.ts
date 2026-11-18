@@ -9,7 +9,7 @@ import {
   slimCheckpoint,
   type DurableRunRecord,
 } from '../../src/durable';
-import { approvalPipeline, linearPipeline } from './helpers';
+import { approvalPipeline, gateBesidePipeline, linearPipeline } from './helpers';
 
 const T = '2026-02-01T00:00:00.000Z';
 function record(def = approvalPipeline(), over: Partial<DurableRunRecord> = {}): DurableRunRecord {
@@ -144,6 +144,46 @@ describe('foldPipelineEvent', () => {
     const again = foldPipelineEvent(rec.record, 'pipeline:approval:recorded', { stepId: 'gate', userId: 'u', decision: 'approve', at: 'S' }, T);
     expect(again.record.steps.gate.approvals).toHaveLength(1);
     expect(foldPipelineEvent(req, 'pipeline:approval:recorded', { stepId: 'gate', reason: 'duplicate' }, T).changed).toBe(false);
+  });
+
+  it('a step completing while another awaits a person keeps the run awaiting', () => {
+    // The order behind a run that could not be approved: the gate waits, a
+    // step beside it starts and completes, then the person decides.
+    let r = record(gateBesidePipeline(), { status: 'running' });
+    r = foldPipelineEvent(r, 'pipeline:step:started', { stepId: 'gate' }, T).record;
+    r = foldPipelineEvent(r, 'pipeline:step:started', { stepId: 'side' }, T).record;
+    r = foldPipelineEvent(r, 'pipeline:approval:requested', { stepId: 'gate' }, T).record;
+    expect(r.status).toBe('awaiting_approval');
+    const done = foldPipelineEvent(r, 'pipeline:step:completed', { stepId: 'side', output: {}, durationMs: 5 }, T);
+    expect(done.changed).toBe(true);
+    expect(done.record.steps.side.status).toBe('completed');
+    expect(done.record.status).toBe('awaiting_approval');
+    expect(done.record.steps.gate.status).toBe('awaiting');
+    // The decision ends the wait; the gate's own completion follows.
+    const decided = foldPipelineEvent(done.record, 'pipeline:approval:recorded', { stepId: 'gate', userId: 'u', decision: 'approve', at: 'R' }, T).record;
+    expect(decided.status).toBe('running');
+    expect(foldPipelineEvent(decided, 'pipeline:step:completed', { stepId: 'gate', output: {}, durationMs: 9 }, T).record.status).toBe('running');
+  });
+
+  it('a decision on one gate keeps the run awaiting while another gate waits', () => {
+    let r = record(gateBesidePipeline(), { status: 'running' });
+    r = foldPipelineEvent(r, 'pipeline:approval:requested', { stepId: 'gate' }, T).record;
+    // A second gate waiting beside it (the record's steps carry the state).
+    r = { ...r, steps: { ...r.steps, side: { ...r.steps.side, status: 'awaiting' } } };
+    const one = foldPipelineEvent(r, 'pipeline:approval:recorded', { stepId: 'gate', userId: 'u', decision: 'reject', at: 'R' }, T).record;
+    expect(one.status).toBe('awaiting_approval');
+  });
+
+  it('a gate short of its quorum keeps the run awaiting', () => {
+    let r = record(gateBesidePipeline(2), { status: 'running' });
+    r = foldPipelineEvent(r, 'pipeline:approval:requested', { stepId: 'gate' }, T).record;
+    const first = foldPipelineEvent(r, 'pipeline:approval:recorded', { stepId: 'gate', userId: 'u1', decision: 'approve', at: 'R' }, T).record;
+    expect(first.status).toBe('awaiting_approval');
+    expect(first.steps.gate.approvals).toHaveLength(1);
+    const second = foldPipelineEvent(first, 'pipeline:approval:recorded', { stepId: 'gate', userId: 'u2', decision: 'approve', at: 'S' }, T).record;
+    expect(second.status).toBe('running');
+    // A timeout's decision settles the gate whatever its quorum.
+    expect(foldPipelineEvent(r, 'pipeline:approval:recorded', { stepId: 'gate', userId: 'system:timeout', decision: 'approve', at: 'R' }, T).record.status).toBe('running');
   });
 
   it('checkpoint is slimmed and not logged; an oversized one keeps the previous', () => {

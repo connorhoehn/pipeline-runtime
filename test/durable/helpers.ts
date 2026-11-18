@@ -50,6 +50,31 @@ export const approvalPipeline = () =>
     [edge('trigger', 'a'), edge('a', 'gate'), edge('gate', 'b', 'approved')],
   );
 
+/**
+ * trigger → fork → (gate | side) → join(all) → after: a step that finishes
+ * while a person decides. `required` is the gate's quorum.
+ */
+export const gateBesidePipeline = (required = 1) =>
+  definition(
+    'gate-beside-pipeline',
+    [
+      trigger,
+      { id: 'fork', type: 'fork', position: pos, data: { type: 'fork', branchCount: 2 } },
+      { ...gate('gate'), data: { ...gate('gate').data, requiredCount: required } } as PipelineNode,
+      work('side'),
+      { id: 'join', type: 'join', position: pos, data: { type: 'join', mode: 'all', mergeStrategy: 'deep-merge' } },
+      work('after'),
+    ],
+    [
+      edge('trigger', 'fork'),
+      edge('fork', 'gate', 'branch-0'),
+      edge('fork', 'side', 'branch-1'),
+      edge('gate', 'join', 'approved', 'in-0'),
+      edge('side', 'join', 'out', 'in-1'),
+      edge('join', 'after'),
+    ],
+  );
+
 /** trigger → a → flaky → b */
 export const linearPipeline = () =>
   definition(
