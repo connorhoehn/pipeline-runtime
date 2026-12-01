@@ -9,6 +9,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.8.2] — 2026-12-01
+
+### Changed
+- The distributed-core peer and dev pin moves from 0.51.2 to 0.52.0 (db7d7299). `test/durable/sqlite-store.test.ts` imports `distributed-core/persistence/sqlite`, which only 0.52.0 ships, so `main` compiles its whole suite again. No runtime code change.
+
 ## [1.8.1] — 2026-11-18
 
 ### Fixed
