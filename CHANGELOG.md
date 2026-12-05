@@ -9,6 +9,124 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.9.1] — 2026-11-25
+
+Gaps in `/local` found by its first user (the hand-built kit's Blender queue,
+which ran every heavy job through 1.9.0 from 11:11 today). The job file's
+schema is unchanged (`local-jobs-sqlite@1`): a 1.9.0 file opens as it is, and
+1.9.0 and 1.9.1 processes can share one file while a machine moves over.
+
+Built on a side branch from 1.8.1; merged to `main` on 2026-12-05 on top of
+1.8.2, so 1.9.0 and 1.9.1 as tagged also carry the distributed-core 0.52.0 pin.
+
+### Added
+- `lastWaitReason` on the job record: the last reason it waited, kept after it
+  stops waiting. An expired job's error says it too: `never ran: waited 1800 s
+  (limit 1800 s) waiting for lane render: 2 of 2 slots busy (A, B)`. The
+  slots-busy reason now names the holders.
+- Gates get a context: `check({ job, lane, reserved, reservations })`, where
+  `lane` is a read-only view (name, slots, running and waiting counts,
+  holders with id, label, key, state and pid). A gate no longer needs a
+  reference to the queue. A gate that ignores the argument still works.
+- Memory probes (`memoryProbe`, `footprintProbe`, `rssProbe`,
+  `parseTopProcesses`, `parsePsProcesses`, `groupBytes`): one measure shared by
+  `processMemoryGate` (`probe` option) and the supervisor's sampling (the
+  queue's `memoryProbe` option, passed to the supervisor). The record's new
+  `peakMemoryBytes` and `memoryMeasure` are the whole process group's peak by
+  the gate's measure (`footprint` from macOS `top` by default there, `rss`
+  from `ps` elsewhere or when `top` fails), sampled over the job's life
+  (`supervisor.memorySampleMs`, default 5 s for `footprint`). A reading still
+  in flight when the child exits is added just after the job settles, without
+  holding its slot. A job shorter than about half a second records no peak
+  under `footprint` (it ends before `top` reads it).
+- Retention: `retention: { maxAgeMs, keepPerLane }` on `open` and
+  `queue.prune(policy?)`: finished rows, their events and their output
+  folders (and any output folder whose row is gone). Never a waiting or
+  running job, never one that ended in the last ten minutes
+  (`PRUNE_FLOOR_MS`), idempotent, safe from several processes at once.
+- `deadlineMeans: 'dead'` on a spec: SIGTERM `graceMs` (at most a tenth of
+  `deadlineMs`, so a short job is not stopped at its start) before the deadline and
+  SIGKILL at it, so the group is dead by the deadline. The default stays
+  `'term'` (SIGTERM at the deadline, SIGKILL `graceMs` later; `graceMs`
+  default 5000 ms). The supervisor now kills on timers, not on its next tick.
+  `killDueAt(job)` says when the group must be gone; the sweep and
+  `status().overdue` use it.
+- Serialised admission and reservations: admission takes a lease row in
+  `lj_meta` from reading the gates to recording the admission (one at a time
+  across processes; a dead holder's lease is taken over, and it expires after
+  `admissionLeaseMs`, default 30 s). A gate with a `reserve`
+  (`processMemoryGate({ reserveBytes, settleMs })`, default settle 60 s) makes
+  each admission reserve room: the job's `spec.reserve[gateName]` hint, else
+  the gate's default, less what the job is already measured to hold, until
+  the settling period ends. The next admission counts it (`ctx.reserved`), so
+  two jobs admitted in the same instant can no longer both pass a memory gate.
+- Push: every committed state change (not heartbeats) touches
+  `<file>.notify`; waiters and `watch()` wake on it through `fs.watch`, with
+  polling kept as the fallback (`push: false` to turn it off). Measured in the
+  tests: a waiter polling every 1.5 s is admitted about 960 ms after the slot
+  frees without push and about 1 ms after with it.
+- A launch pid file: the supervisor records `launch: { pidFile, at }` before it
+  spawns, and starts the child through `/bin/sh -c 'echo $$ > pidfile && exec
+  "$@"'`, so the child's pid (its group's leader) is on disk before the
+  command runs. A sweep that finds a `starting` job whose supervisor is gone
+  kills that group (trusted only when the pid's start time matches the file's,
+  in the same boot) instead of leaving it untracked. A command that is not
+  found or not executable is still reported as `cannot run`. (The other
+  suggested route, a token in the child's environment found by `ps -E`, does
+  not work on macOS: `ps` shows no environment for other processes.)
+- `LOCAL_JOBS_NODE` (`>=22.13.0`) and a clear error when `/local` is imported
+  on a Node without `node:sqlite`.
+
+### Node versions (no `engines` field)
+`/local` needs `node:sqlite` without a flag: Node 22.13 or later on the 22
+line, 23.4 on 23, any 24 or later (tested here on 22.22.3, which prints
+SQLite's ExperimentalWarning, and on 25.9.0). The package has no `engines`
+field today and the root, `/durable` and `/compile` entries do not need
+`node:sqlite`; an `engines` field is package-wide, so `>=22.13` would make npm
+warn (or, with `engine-strict`, refuse) every consumer of the root entry on an
+older Node for a subpath it never loads. So there is no `engines` field:
+`/local` checks at import and throws `@connorhoehn/pipeline-runtime/local
+needs node:sqlite (Node >=22.13.0); this is Node vX`, and the README says the
+same.
+
+### Changed
+- `processMemoryGate` reads through a probe; its reading adds
+  `reservedBytes` and `measure`. `parseTopMemory` also reads
+  `pid,pgrp,command,mem` output.
+- `peakRssBytes` is deprecated: 1.9.0 records keep it, 1.9.1 writes
+  `peakMemoryBytes`.
+- `ProcessTable.groupRss` is no longer used by the supervisor (kept in the
+  interface).
+
+## [1.9.0] — 2026-11-25
+
+### Added
+
+- **`/local`: local jobs shared by separate processes on one machine.**
+  `LocalJobQueue` keeps jobs in one SQLite file (`node:sqlite`, WAL, one
+  `BEGIN IMMEDIATE` transaction per change; no daemon) and gives named lanes
+  of N slots, a mutex per output key, FIFO admission within a lane in which a
+  waiter blocked on its own key holds nobody up, admission gates read before a
+  job takes a slot, a wait limit, cancellation, retry by final state and exit
+  code, and records of every job with a cross-process event log, `status()`,
+  `history()` and `watch()`. An admitted job runs under a detached
+  supervisor (`dist/local/supervisor-main.js`, its own session) that puts the
+  command in its own process group, writes stdout and stderr under a size cap
+  with tails in the record, heartbeats with the group's peak resident memory,
+  and kills the whole group at the deadline (SIGTERM, then SIGKILL after the
+  grace), also when the submitter has died. Holders are named by pid, start
+  time and boot: a waiter whose submitter died is abandoned, and a job whose
+  supervisor died, or that runs past its deadline, has its group reaped by
+  whichever participant sees it first (never a group whose pid was reused).
+  `open()` sweeps what a crash or reboot left.
+- `processMemoryGate` (the real footprint of named processes from macOS
+  `top`) and `freeDiskGate` (`fs.statfs`), with `parseTopMemory`.
+- `localProcessStepHandler`: a `DurableRunner` step kind (`local:process`)
+  whose work is a local job, idempotent by run and step, so a resumed run
+  re-attaches to its job instead of starting it again.
+- `localJobExitStatus`: a record as a shell exit status (the command's own,
+  124 at the deadline, 75 when it never ran, 130 when cancelled).
+
 ## [1.8.2] — 2026-12-01
 
 ### Changed
