@@ -7,7 +7,7 @@
 // measure, retention, a deadline that can mean dead, serialised admission
 // with reservations, push wake-ups, a launch pid file. Needs Node >= 22.13
 // (node:sqlite); importing it on an older Node throws a clear error.
-// See README "Local jobs".
+// See docs/local-jobs.md.
 
 export * from './types';
 export {

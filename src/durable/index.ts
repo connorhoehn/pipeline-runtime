@@ -4,7 +4,7 @@
 // folded from executor events, run stores, resume / re-run state, boot
 // recovery, the run log and its audit page, and DurableRunner, which ties
 // them together. Added in 1.3.0 as a subpath so the locked root surface is
-// unchanged. See README "Durable runs".
+// unchanged. See docs/durable-runs.md.
 
 export * from './types';
 export {
